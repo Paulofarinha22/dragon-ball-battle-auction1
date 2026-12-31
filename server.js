@@ -18,6 +18,10 @@ const AUCTION_SECONDS = 15;
 const SUDDEN_DEATH_SECONDS = 3;
 const MAX_CHARACTER_PASSES = 3;
 const BATTLE_TURN_DELAY_MS = 900; // pausa mais longa para acompanhar a queda do HP a cada ação
+const BETWEEN_CONFRONTS_MS = 250; // intervalo curto antes do próximo duelo da liga
+const READY_GRACE_MS = 2200; // evita que um navegador lento segure toda a sala
+const BATTLE_WATCHDOG_EXTRA_MS = 5000; // margem de segurança após a duração prevista
+const MIN_BATTLE_WATCHDOG_MS = 10000;
 const ROOM_MODES = {
   dbz_classico: { label: "Dragon Ball Z Clássico", shortLabel: "DBZ CLÁSSICO", description: "Saiyajins, Freeza, Androides, Cell e Majin Boo." },
   gt: { label: "Dragon Ball GT", shortLabel: "GT", description: "Super Saiyajin 4, Baby, Super 17 e Dragões Malignos." },
@@ -1633,7 +1637,7 @@ function playBattle(room) {
     broadcast(room);
     // Segurança longa: não interromper a animação normal antes de os HP chegarem a zero.
     const expectedDuration = (event.turns || []).length * BATTLE_TURN_DELAY_MS;
-    const watchdogMs = Math.min(180_000, Math.max(30_000, expectedDuration + 20_000));
+    const watchdogMs = Math.min(180_000, Math.max(MIN_BATTLE_WATCHDOG_MS, expectedDuration + BATTLE_WATCHDOG_EXTRA_MS));
     room.battleTimer = setTimeout(() => finishBattleRound(room), watchdogMs);
     return;
   }
@@ -1653,6 +1657,9 @@ function finishBattleRound(room) {
   if (!room.battle || room.phase !== "battle" || !room.battle.currentEvent || room.battle.roundFinished) return;
   room.battle.roundFinished = true;
   if (room.battleTimer) clearTimeout(room.battleTimer);
+  if (room.battle.readyGraceTimer) clearTimeout(room.battle.readyGraceTimer);
+  room.battleTimer = null;
+  room.battle.readyGraceTimer = null;
   const event = room.battle.currentEvent;
   io.to(room.code).emit("battle:arena:end", {
     winnerId: event.winnerId,
@@ -1677,7 +1684,7 @@ function finishBattleRound(room) {
   room.battle.completed++;
   room.battle.currentEvent = null;
   broadcast(room);
-  room.battleTimer = setTimeout(() => playBattle(room), 150); // transição curta entre confrontos da mesma rodada
+  room.battleTimer = setTimeout(() => playBattle(room), BETWEEN_CONFRONTS_MS);
 }
 
 io.on("connection", socket => {
@@ -1853,7 +1860,17 @@ io.on("connection", socket => {
     if (!room || room.phase !== "battle" || !room.battle?.currentEvent || room.battle.roundFinished) return;
     room.battle.readyPlayers ||= new Set();
     room.battle.readyPlayers.add(socket.id);
-    if (areAllBattlePlayersReady(room)) finishBattleRound(room);
+
+    // Se todos terminarem, avançamos imediatamente. Se um navegador ficar para trás
+    // (aba em segundo plano ou celular economizando recursos), esperamos só uma
+    // pequena margem após o primeiro jogador concluir, em vez de travar a liga.
+    if (areAllBattlePlayersReady(room)) {
+      finishBattleRound(room);
+      return;
+    }
+    if (!room.battle.readyGraceTimer) {
+      room.battle.readyGraceTimer = setTimeout(() => finishBattleRound(room), READY_GRACE_MS);
+    }
   });
 
   socket.on("battle:start", (_, cb) => {
@@ -1878,6 +1895,7 @@ io.on("connection", socket => {
       completed: 0,
       currentEvent: null,
       readyPlayers: new Set(),
+      readyGraceTimer: null,
       roundFinished: false
     };
     room.result = null;
@@ -1898,6 +1916,7 @@ io.on("connection", socket => {
     if (room.players.size === 0) {
       if (room.timer) clearTimeout(room.timer);
       if (room.battleTimer) clearTimeout(room.battleTimer);
+      if (room.battle?.readyGraceTimer) clearTimeout(room.battle.readyGraceTimer);
       rooms.delete(room.code);
     } else {
       if (room.hostId === socket.id) room.hostId = room.players.keys().next().value;
@@ -1915,6 +1934,7 @@ io.on("connection", socket => {
     if (room.players.size === 0) {
       if (room.timer) clearTimeout(room.timer);
       if (room.battleTimer) clearTimeout(room.battleTimer);
+      if (room.battle?.readyGraceTimer) clearTimeout(room.battle.readyGraceTimer);
       rooms.delete(room.code);
     } else {
       if (room.hostId === socket.id) room.hostId = room.players.keys().next().value;

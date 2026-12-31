@@ -1,0 +1,344 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const Module = require('node:module');
+const fs = require('node:fs');
+const path = require('node:path');
+
+// Testa as regras puras sem instalar/abrir o servidor HTTP ou o Socket.IO.
+const originalLoad = Module._load;
+const fakeApp = { use() {} };
+function fakeExpress() { return fakeApp; }
+fakeExpress.static = () => () => {};
+class FakeSocketServer {
+  on() {}
+  to() { return { emit() {} }; }
+}
+Module._load = function (request, parent, isMain) {
+  if (request === 'express') return fakeExpress;
+  if (request === 'socket.io') return { Server: FakeSocketServer };
+  return originalLoad.call(this, request, parent, isMain);
+};
+const game = require('../server.js');
+Module._load = originalLoad;
+
+const modes = character => game.getCharacterModes(character);
+
+test('Piccolo Orange e Gohan Beast ficam somente em Dragon Ball Super', () => {
+  assert.deepEqual(modes({ id: 'piccolo-orange', name: 'Piccolo', form: 'Orange Form' }), ['super']);
+  assert.deepEqual(modes({ id: 'x1', name: 'Orange Piccolo', form: 'Forma base' }), ['super']);
+  assert.deepEqual(modes({ id: 'x2', name: 'Picolo Orange', form: 'Forma base' }), ['super']);
+  assert.deepEqual(modes({ id: 'piccolo-orange', name: 'Piccolo', form: 'Forma base' }), ['super']);
+  assert.deepEqual(modes({ id: 'gohan-beast', name: 'Gohan', form: 'Beast' }), ['super']);
+  assert.deepEqual(modes({ id: 'x3', name: 'Beast Gohan', form: 'Forma base' }), ['super']);
+  assert.deepEqual(modes({ id: 'gohan-beast', name: 'Gohan', form: 'Forma base' }), ['super']);
+});
+
+test('personagens-base compartilhados aparecem somente nos modos previstos', () => {
+  assert.deepEqual(modes({ id: 'goku', name: 'Goku', form: 'Forma base' }), ['dbz_classico', 'gt', 'super']);
+  assert.deepEqual(modes({ id: 'piccolo', name: 'Piccolo', form: 'Forma base' }), ['dbz_classico', 'gt', 'super']);
+  assert.deepEqual(modes({ id: 'pan', name: 'Pan', form: 'Forma base' }), ['gt', 'super']);
+  assert.deepEqual(modes({ id: 'gogeta-ssj4', name: 'Gogeta', form: 'Super Saiyan 4' }), ['gt']);
+  assert.deepEqual(modes({ id: 'gogeta-blue', name: 'Gogeta', form: 'Super Saiyan Blue' }), ['super']);
+  assert.deepEqual(modes({ id: 'pan-gt', name: 'Pan', form: 'Dragon Ball GT' }), ['gt']);
+  assert.deepEqual(modes({ id: 'pan', name: 'Pan', form: 'Forma base' }), ['gt', 'super']);
+});
+
+test('formas e personagens exclusivos de GT ou Super não vazam para o Clássico', () => {
+  assert.deepEqual(modes({ id: 'goku-ssj4', name: 'Goku', form: 'Super Saiyan 4' }), ['gt']);
+  assert.deepEqual(modes({ id: 'goku-blue', name: 'Goku', form: 'Super Saiyan Blue' }), ['super']);
+  assert.deepEqual(modes({ id: 'zamasu', name: 'Zamasu', form: 'Fusão' }), ['super']);
+  assert.deepEqual(modes({ id: 'super-17', name: 'Super 17', form: 'Forma final' }), ['gt']);
+  assert.deepEqual(modes({ id: 'android17-super', name: 'Android 17', form: 'Super 17' }), ['gt']);
+  assert.deepEqual(modes({ id: 'baby-vegeta', name: 'Baby Vegeta', form: 'Forma final' }), ['gt']);
+  assert.deepEqual(modes({ id: 'omega-shenron', name: 'Omega Shenron', form: 'Forma final' }), ['gt']);
+  assert.deepEqual(modes({ id: 'goku-black', name: 'Goku Black', form: 'Super Saiyan Rosé' }), ['super']);
+  assert.deepEqual(modes({ id: 'vegeta-majin', name: 'Vegeta', form: 'Majin Form' }), ['dbz_classico']);
+  assert.deepEqual(modes({ id: 'majinbuu', name: 'Majin Boo', form: 'Forma base' }), ['dbz_classico', 'gt', 'super']);
+  assert.deepEqual(modes({ id: 'grand-priest', name: 'Grande Sacerdote', form: 'Anjo' }), ['super']);
+});
+
+test('Broly clássico e Broly de Super permanecem separados', () => {
+  assert.deepEqual(modes({ id: 'broly', name: 'Broly', form: 'Forma base' }), ['dbz_classico']);
+  assert.deepEqual(modes({ id: 'broly-super', name: 'Broly', form: 'Super Saiyan Full Power' }), ['super']);
+  assert.deepEqual(modes({ id: 'character-68', characterId: 68, name: 'Broly', form: 'Forma base' }), ['dbz_classico']);
+  assert.deepEqual(modes({ id: 'transformation-43', characterId: 68, name: 'Broly', form: 'Legendary Super Saiyan' }), ['dbz_classico']);
+  assert.deepEqual(modes({ id: 'transformation-778', name: 'Broly', form: 'Full Power' }), ['super']);
+  assert.deepEqual(modes({ id: 'broly-legendary', name: 'Broly', form: 'Legendary Super Saiyan' }), ['dbz_classico']);
+});
+
+test('todo o elenco de contingência possui classificação intencional', () => {
+  assert.equal(game.FALLBACK_CHARACTERS.length, 136);
+  const ids = game.FALLBACK_CHARACTERS.map(character => character.id);
+  assert.equal(new Set(ids).size, ids.length, 'os IDs do catálogo devem ser únicos');
+  const variants = game.FALLBACK_CHARACTERS.map(character => `${character.name}::${character.form}`);
+  assert.equal(new Set(variants).size, variants.length, 'o catálogo não deve repetir o mesmo personagem e forma');
+  const counts = { dbz_classico: 0, gt: 0, super: 0 };
+  for (const character of game.FALLBACK_CHARACTERS) for (const mode of modes(character)) counts[mode]++;
+  assert.deepEqual(counts, { dbz_classico: 66, gt: 50, super: 75 });
+  const unclassified = game.FALLBACK_CHARACTERS.filter(character => modes(character).length === 0);
+  assert.deepEqual(unclassified.map(character => character.name), []);
+  for (const character of game.FALLBACK_CHARACTERS) {
+    const stats = game.makeStats(character.id, character.name, character.form, character.race, character.ki);
+    for (const key of ['forca', 'velocidade', 'tecnica', 'defesa', 'energia']) {
+      assert.ok(stats[key] >= 25 && stats[key] <= 99, `${character.name} precisa ter ${key} entre 25 e 99`);
+    }
+  }
+  assert.ok(game.makeStats('grand-priest', 'Grande Sacerdote', 'Anjo', '', '1 Octillion').media >= 93);
+});
+
+test('deduplicação remove cópias sem misturar versões de continuidades diferentes', () => {
+  const apiImage = 'https://example.test/goku.webp';
+  const catalog = game.deduplicateCharacters([
+    { id: 'character-1', name: 'Goku', form: 'Forma base', image: apiImage, modes: ['dbz_classico', 'gt', 'super'] },
+    { id: 'goku-local', name: 'Goku', form: 'Forma base', image: '', modes: ['dbz_classico', 'gt', 'super'] },
+    { id: 'broly-z', name: 'Broly', form: 'Legendary Super Saiyan', modes: ['dbz_classico'] },
+    { id: 'broly-super', name: 'Broly', form: 'Legendary Super Saiyan', modes: ['super'] }
+  ]);
+  assert.equal(catalog.length, 3);
+  assert.equal(catalog[0].image, apiImage, 'deve preservar a entrada da API com imagem');
+  assert.deepEqual(catalog.filter(character => character.name === 'Broly').map(character => character.modes), [['dbz_classico'], ['super']]);
+});
+
+test('conteúdo fora dos três animes é excluído e nomes desconhecidos não caem no Clássico', () => {
+  assert.deepEqual(modes({ id: 'moro', name: 'Moro', form: 'Forma base' }), []);
+  assert.deepEqual(modes({ id: 'ultra-ego', name: 'Vegeta', form: 'Ultra Ego' }), []);
+  assert.deepEqual(modes({ id: 'unknown-1', name: 'Guerreiro sem origem', form: 'Forma base' }), []);
+});
+
+test('formas especiais possuem técnica e característica de combate próprias', () => {
+  const piccolo = { name: 'Piccolo', form: 'Orange Form' };
+  const gohan = { name: 'Gohan', form: 'Beast' };
+  assert.equal(game.signatureMoveFor(piccolo), 'Canhão Explosivo Orange');
+  assert.equal(game.combatTraitFor(piccolo), 'guardiao');
+  assert.equal(game.signatureMoveFor(gohan), 'Canhão Especial Beast');
+  assert.equal(game.combatTraitFor(gohan), 'potencial');
+  assert.equal(game.combatTraitFor({ name: 'Dende', race: 'Namekian' }), 'curandeiro');
+  assert.equal(game.combatTraitFor({ name: 'Hit' }), 'assassino');
+  assert.equal(game.combatTraitFor({ name: 'Whis' }), 'anjo');
+  assert.equal(game.combatTraitFor({ name: 'Bills' }), 'destruidor');
+  assert.equal(game.combatTraitFor({ name: 'Gogeta' }), 'fusao');
+  assert.equal(game.combatTraitFor({ name: 'Grande Sacerdote' }), 'anjo');
+});
+
+function fighter(id, name, role, race = '') {
+  return {
+    id, name, form: 'Forma base', race,
+    classKey: role, classManual: true,
+    stats: { forca: 78, velocidade: 76, tecnica: 77, defesa: 74, energia: 79, media: 77 },
+    image: ''
+  };
+}
+
+test('auto-batalha 5 contra 5 gera turnos válidos, HP e resultado coerente', () => {
+  const playerA = {
+    id: 'A', name: 'Equipe Azul', strategy: 'equilibrado', captainId: 'a1',
+    team: [
+      fighter('a1', 'Goku', 'ataque', 'Saiyan'),
+      fighter('a2', 'Vegeta', 'defesa', 'Saiyan'),
+      fighter('a3', 'Piccolo', 'movimentacao', 'Namekian'),
+      fighter('a4', 'Androide 17', 'energia', 'Android'),
+      fighter('a5', 'Dende', 'recuperacao', 'Namekian')
+    ]
+  };
+  const playerB = {
+    id: 'B', name: 'Equipe Vermelha', strategy: 'defesa', captainId: 'b1',
+    team: [
+      fighter('b1', 'Freeza', 'ataque', 'Frieza Race'),
+      fighter('b2', 'Cell', 'defesa', 'Bio-Android'),
+      fighter('b3', 'Broly', 'movimentacao', 'Saiyan'),
+      fighter('b4', 'Androide 18', 'energia', 'Android'),
+      fighter('b5', 'Gohan', 'recuperacao', 'Saiyan')
+    ]
+  };
+  const result = game.simulateTeamMatch(playerA, playerB);
+  assert.ok(result.turns.length > 0, 'deve haver pelo menos uma ação');
+  assert.ok(result.turns.length > 10, 'a batalha deve continuar além da antiga duração de cinco rodadas');
+  assert.ok(result.rounds >= 5, 'a luta deve ter duração suficiente para acompanhar os HP');
+  assert.ok(result.turns.some(turn => turn.actionType === 'attack' && turn.damage > 70), 'ataques devem causar dano real, não ficar presos ao piso mínimo');
+  assert.ok(['A', 'B'].includes(result.winnerId), 'uma equipe precisa ser completamente eliminada');
+  const defeatedTeam = result.winnerId === 'A' ? result.teamB : result.teamA;
+  const survivingTeam = result.winnerId === 'A' ? result.teamA : result.teamB;
+  assert.ok(defeatedTeam.every(member => member.hp === 0), 'todos os integrantes da equipe derrotada devem terminar com 0 HP');
+  assert.ok(survivingTeam.some(member => member.hp > 0), 'a equipe vencedora deve ter ao menos um sobrevivente');
+  assert.ok(result.teamA.find(member => member.id === 'a1').isCaptain, 'o capitão escolhido deve ser marcado no combate');
+  assert.ok(result.teamA.find(member => member.id === 'a1').maxHp > result.teamA.find(member => member.id === 'a2').maxHp, 'o capitão deve receber HP adicional');
+  assert.ok(result.teamA.every(member => member.maxHp > 0 && member.hp >= 0 && member.hp <= member.maxHp));
+  assert.ok(result.teamB.every(member => member.maxHp > 0 && member.hp >= 0 && member.hp <= member.maxHp));
+  for (const turn of result.turns) {
+    assert.ok(['attack', 'heal', 'dodge', 'fatigue'].includes(turn.actionType));
+    assert.ok(turn.actorId && turn.actorName);
+    assert.ok(Number.isFinite(turn.probabilityA));
+    assert.ok(turn.probabilityA >= 0 && turn.probabilityA <= 1);
+  }
+  assert.match(result.score, /ELIMINAÇÕES/);
+  assert.ok(result.synergyA.label.length > 0);
+  assert.ok(result.synergyA.damageBonus > 0, 'a composição Saiyajin deve ativar bônus de sinergia');
+  assert.match(result.synergyA.label, /Orgulho Saiyajin/);
+});
+
+test('liga de três jogadores gera todos os confrontos sem repetição', () => {
+  const players = ['A', 'B', 'C'].map((id, index) => ({
+    id, name: `Equipe ${id}`, strategy: ['equilibrado', 'ataque', 'defesa'][index], captainId: `${id}0`,
+    team: Array.from({ length: 5 }, (_, i) => fighter(`${id}${i}`, `Lutador ${id}${i}`, ['defesa', 'ataque', 'movimentacao', 'energia', 'recuperacao'][i]))
+  }));
+  const battle = game.buildBattle({ players: new Map(players.map(player => [player.id, player])) });
+  assert.equal(battle.format, 'liga');
+  assert.equal(battle.leagueRounds, 3);
+  assert.equal(battle.events.length, 4, 'três jogos da liga e uma final entre os dois primeiros');
+  assert.deepEqual(battle.events.map(event => event.matchNumber), [1, 2, 3, 4]);
+  assert.ok(battle.events.slice(0, 3).every(event => event.stage === 'liga'));
+  assert.equal(battle.events[3].stage, 'final');
+  assert.equal(battle.events[3].roundNumber, 4);
+  assert.equal(battle.events[3].totalRounds, 4);
+  assert.ok(battle.events.every(event => event.left.team.length === 5 && event.right.team.length === 5));
+  assert.ok(battle.events.every(event => event.left.captainName && event.right.captainName));
+  assert.ok(battle.events.every(event => event.left.team.filter(member => member.isCaptain).length === 1 && event.right.team.filter(member => member.isCaptain).length === 1));
+  assert.ok(battle.results.every(result => result.matches === 2));
+  assert.equal(battle.results.reduce((total, result) => total + result.points, 0), 9, 'a final não altera os pontos da fase de liga');
+  assert.equal(battle.results[0].champion, true, 'quem vence a final é o campeão');
+  assert.equal(battle.results[1].finalist, true, 'o outro finalista fica em segundo');
+  const qualifiedIds = battle.results.filter(result => result.leaguePosition <= 2).map(result => result.id).sort();
+  assert.deepEqual(battle.events[3].finalists.map(player => player.id).sort(), qualifiedIds, 'a final deve ter exatamente os dois melhores da liga');
+});
+
+test('barreira de sincronização só avança quando todos os jogadores ativos confirmam', () => {
+  const room = {
+    phase: 'battle', players: new Map([['A', {}], ['B', {}]]),
+    battle: { currentEvent: {}, readyPlayers: new Set(['A']) }
+  };
+  assert.equal(game.areAllBattlePlayersReady(room), false);
+  room.battle.readyPlayers.add('B');
+  assert.equal(game.areAllBattlePlayersReady(room), true);
+  room.players.delete('B');
+  room.battle.readyPlayers.delete('B');
+  assert.equal(game.areAllBattlePlayersReady(room), true, 'a desconexão não deve prender a partida');
+  room.battle.currentEvent = null;
+  assert.equal(game.areAllBattlePlayersReady(room), false);
+});
+
+test('simulação trata corretamente uma equipe vazia sem lançar erro', () => {
+  const result = game.simulateTeamMatch(
+    { id: 'A', name: 'A', team: [] },
+    { id: 'B', name: 'B', team: [fighter('b1', 'Goku', 'ataque')] }
+  );
+  assert.equal(result.winnerId, 'B');
+  assert.equal(result.turns.length, 0);
+});
+
+
+test('normalizador reconhece variações comuns do campo de imagem da API', () => {
+  const image = 'https://images.example/character.webp';
+  const base = game.normalizeCharacter({ id: 1, name: 'Goku', image }, 'character');
+  assert.equal(base.image, image);
+  assert.equal(base.characterId, 1, 'a personagem-base também precisa expor seu próprio ID para herança de imagem');
+  assert.equal(game.normalizeCharacter({ id: 2, name: 'Vegeta', imageUrl: image }, 'character').image, image);
+  assert.equal(game.normalizeCharacter({ id: 3, name: 'Piccolo', image_url: image }, 'character').image, image);
+  assert.equal(game.normalizeCharacter({ id: 4, name: 'Gohan', image: { url: image } }, 'character').image, image);
+  assert.equal(game.normalizeCharacter({ id: 5, name: 'Trunks' }, 'character').image, '');
+});
+
+test('preparação mostra a escolha obrigatória do capitão antes das outras etapas', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+  const captainPosition = html.indexOf('id="captainPicker"');
+  const strategyPosition = html.indexOf('id="strategyOptions"');
+  const formationPosition = html.indexOf('id="teamPositionEditor"');
+  assert.ok(captainPosition >= 0 && strategyPosition >= 0 && formationPosition >= 0);
+  assert.ok(captainPosition < strategyPosition && strategyPosition < formationPosition, 'a escolha do capitão deve aparecer antes da estratégia e da formação');
+  assert.match(html, /ESCOLHA O CAPITÃO[\s\S]{0,220}OBRIGATÓRIO/);
+});
+
+test('catálogo garante retrato para personagens sem imagem e herda imagem da forma-base', () => {
+  const resolved = game.resolveCharacterImages([
+    { id: 'piccolo', name: 'Piccolo', form: 'Forma base', image: 'https://images.example/piccolo.webp', modes: ['dbz_classico', 'super'] },
+    { id: 'piccolo-orange', name: 'Piccolo', form: 'Orange Form', image: '', modes: ['super'] },
+    { id: 'dragon-gt', name: 'Dragão de Quatro Estrelas', form: 'Forma base', image: '', modes: ['gt'] }
+  ]);
+  assert.equal(resolved[1].image, 'https://images.example/piccolo.webp', 'a forma especial deve herdar o retrato da personagem-base no mesmo modo');
+  const apiBase = game.normalizeCharacter({ id: 17, name: 'Goku', image: 'https://images.example/goku.webp' }, 'character');
+  const apiForm = game.normalizeCharacter({ id: 29, name: 'Super Saiyan', character: { id: 17, name: 'Goku' } }, 'transformation');
+  const apiResolved = game.resolveCharacterImages([
+    { ...apiBase, modes: ['dbz_classico', 'gt', 'super'] },
+    { ...apiForm, modes: ['dbz_classico', 'gt', 'super'] }
+  ]);
+  assert.equal(apiResolved[1].image, 'https://images.example/goku.webp', 'o retrato da base deve ser herdado pela transformação vinculada pelo ID da API');
+  assert.ok(resolved[2].image.startsWith('data:image/svg+xml'), 'personagem sem imagem deve receber retrato visual de contingência');
+  assert.ok(resolved.every(character => character.fallbackImage.startsWith('data:image/svg+xml')));
+});
+
+test('simulação prolongada termina por eliminação total e nunca por comparação de HP', () => {
+  for (let match = 0; match < 40; match++) {
+    const makePlayer = (id, strategy, captainPrefix) => ({
+      id, name: `Equipe ${id}`, strategy, captainId: `${captainPrefix}1`,
+      team: Array.from({ length: 5 }, (_, index) => fighter(`${captainPrefix}${index + 1}`, `${id} Lutador ${index + 1}`, ['defesa', 'ataque', 'movimentacao', 'energia', 'recuperacao'][index], index === 0 ? 'Saiyan' : ''))
+    });
+    const result = game.simulateTeamMatch(makePlayer('A', 'equilibrado', 'a'), makePlayer('B', 'defesa', 'b'));
+    assert.ok(['A', 'B'].includes(result.winnerId));
+    const loser = result.winnerId === 'A' ? result.teamB : result.teamA;
+    assert.ok(loser.every(character => character.hp === 0));
+  }
+});
+
+test('calendário de liga limita o campeonato a cinco rodadas classificatórias', () => {
+  for (const count of [3, 4, 5, 6, 7, 8, 9, 10]) {
+    const players = Array.from({ length: count }, (_, index) => ({ id: `P${index + 1}`, name: `Jogador ${index + 1}` }));
+    const rounds = game.buildLeagueSchedule(players, 5);
+    assert.ok(rounds.length <= 5, `${count} jogadores não podem ultrapassar cinco rodadas de liga`);
+    const pairKeys = rounds.flatMap(round => round.fixtures.map(({ playerA, playerB }) => [playerA.id, playerB.id].sort().join(':')));
+    assert.equal(new Set(pairKeys).size, pairKeys.length, `${count} jogadores não devem repetir adversários`);
+    assert.ok(rounds.every(round => round.fixtures.length === Math.floor(count / 2)));
+  }
+});
+
+test('liga de dez jogadores termina em cinco rodadas mais a final', () => {
+  const players = Array.from({ length: 10 }, (_, index) => ({ id: `P${index + 1}`, name: `Jogador ${index + 1}` }));
+  const rounds = game.buildLeagueSchedule(players, 5);
+  assert.equal(rounds.length, 5);
+  const matchCounts = new Map(players.map(player => [player.id, 0]));
+  for (const round of rounds) for (const fixture of round.fixtures) {
+    matchCounts.set(fixture.playerA.id, matchCounts.get(fixture.playerA.id) + 1);
+    matchCounts.set(fixture.playerB.id, matchCounts.get(fixture.playerB.id) + 1);
+  }
+  assert.ok([...matchCounts.values()].every(matches => matches === 5), 'cada jogador deve disputar cinco jogos classificatórios');
+  assert.equal(rounds.reduce((sum, round) => sum + round.fixtures.length, 0), 25);
+  assert.ok(rounds.every(round => round.bye === null));
+});
+
+test('folga de liga é rotativa e não concede pontos automáticos', () => {
+  const players = Array.from({ length: 7 }, (_, index) => ({ id: `P${index + 1}`, name: `Jogador ${index + 1}` }));
+  const rounds = game.buildLeagueSchedule(players, 5);
+  const byes = rounds.map(round => round.bye?.id).filter(Boolean);
+  assert.equal(byes.length, 5, 'cada uma das cinco rodadas ímpares deve ter uma folga');
+  assert.equal(new Set(byes).size, 5, 'a folga deve rodar entre participantes, sem repetir enquanto houver opções');
+  assert.ok(rounds.every(round => round.fixtures.length === 3));
+});
+
+test('campeonato completo de dez jogadores respeita o teto de seis rodadas', () => {
+  const strategies = ['equilibrado', 'ataque', 'defesa', 'tudo_ou_nada'];
+  const players = Array.from({ length: 10 }, (_, playerIndex) => {
+    const id = `T${playerIndex + 1}`;
+    return {
+      id,
+      name: `Time ${playerIndex + 1}`,
+      strategy: strategies[playerIndex % strategies.length],
+      captainId: `${id}-1`,
+      team: Array.from({ length: 5 }, (_, characterIndex) => fighter(
+        `${id}-${characterIndex + 1}`,
+        `Guerreiro ${playerIndex + 1}-${characterIndex + 1}`,
+        ['defesa', 'ataque', 'movimentacao', 'energia', 'recuperacao'][characterIndex],
+        characterIndex === 0 ? 'Saiyan' : ''
+      ))
+    };
+  });
+  const battle = game.buildBattle({ players: new Map(players.map(player => [player.id, player])) });
+  assert.equal(battle.format, 'liga');
+  assert.equal(battle.leagueRounds, 5);
+  assert.equal(battle.events.length, 26, '25 partidas classificatórias mais uma final');
+  assert.ok(battle.events.slice(0, 25).every(event => event.stage === 'liga'));
+  assert.equal(battle.events[25].stage, 'final');
+  assert.equal(battle.events[25].roundNumber, 6);
+  assert.equal(battle.events[25].totalRounds, 6);
+  assert.deepEqual(battle.events[25].finalists.map(player => player.id).sort(), battle.results.filter(row => row.leaguePosition <= 2).map(row => row.id).sort());
+  assert.equal(battle.results[0].champion, true);
+  assert.equal(battle.results[1].finalist, true);
+  assert.ok(battle.results.every(row => row.matches === 5), 'cada time disputa cinco partidas na fase de liga');
+});

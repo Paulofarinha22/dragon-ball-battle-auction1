@@ -134,7 +134,8 @@ O Render só recebe a versão nova depois que os arquivos forem enviados ao repo
 - A partida 1×1 continua em duelo direto, sem fase de liga ou final adicional.
 
 
-## Versão 10.1 — transição entre confrontos
-
-- Reduzida de 350 ms para 150 ms a pausa do servidor entre o encerramento de uma batalha e o início do próximo confronto.
-- Mantida a sincronização: o próximo confronto só começa depois que os jogadores conectados terminam de reproduzir a batalha atual, evitando sobreposição de animações e dessincronização.
+## Versão 10.2
+- A transição entre confrontos consecutivos da liga foi ajustada para 250 ms após o encerramento do duelo.
+- A sala avança assim que todos os navegadores terminam a animação; se um navegador ficar atrasado, há uma tolerância curta de 2,2 s após o primeiro jogador concluir, evitando esperas longas.
+- O watchdog foi reduzido para encerrar animações travadas com uma margem de segurança de 5 s após a duração prevista.
+- A velocidade dos golpes e a descida gradual do HP foram preservadas.
