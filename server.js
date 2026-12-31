@@ -1677,7 +1677,7 @@ function finishBattleRound(room) {
   room.battle.completed++;
   room.battle.currentEvent = null;
   broadcast(room);
-  room.battleTimer = setTimeout(() => playBattle(room), 350);
+  room.battleTimer = setTimeout(() => playBattle(room), 150); // transição curta entre confrontos da mesma rodada
 }
 
 io.on("connection", socket => {

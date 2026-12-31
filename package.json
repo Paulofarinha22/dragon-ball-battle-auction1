@@ -1,7 +1,7 @@
 {
   "name": "dragon-ball-battle-auction",
-  "version": "10.0.0",
-  "description": "Leilão multiplayer Dragon Ball com auto-batalha estratégica, capitães, liga em até cinco rodadas e final entre os dois melhores.",
+  "version": "10.1.0",
+  "description": "Leilão multiplayer Dragon Ball com auto-batalha estratégica e transição rápida entre confrontos da liga.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

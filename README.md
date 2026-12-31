@@ -132,3 +132,9 @@ O Render só recebe a versão nova depois que os arquivos forem enviados ao repo
 - Em rodadas com número ímpar de participantes, há uma folga rotativa sem pontuação automática.
 - Desempates na liga: pontos totais, pontos por jogo (quando há folgas), vitórias, saldo de eliminações e força média do elenco.
 - A partida 1×1 continua em duelo direto, sem fase de liga ou final adicional.
+
+
+## Versão 10.1 — transição entre confrontos
+
+- Reduzida de 350 ms para 150 ms a pausa do servidor entre o encerramento de uma batalha e o início do próximo confronto.
+- Mantida a sincronização: o próximo confronto só começa depois que os jogadores conectados terminam de reproduzir a batalha atual, evitando sobreposição de animações e dessincronização.
