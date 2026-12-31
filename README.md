@@ -1,0 +1,134 @@
+# Dragon Ball: Battle Auction — versão 8.0
+
+Jogo multiplayer de leilão de personagens para navegador. Os jogadores disputam personagens com lances alternados, montam equipes de cinco lutadores e se enfrentam em uma auto-batalha estratégica 5 contra 5. A versão 8 reconstrói o combate, revisa a separação entre DBZ Clássico, GT e Super e reforça a legibilidade do tema claro.
+
+## Requisitos
+
+- Node.js 18 ou superior (Node 20/22 LTS recomendado)
+- npm
+- Conexão com a internet para consultar o catálogo completo e carregar os retratos externos
+
+## Instalação no Windows 10/11
+
+1. Extraia o ZIP.
+2. Abra a pasta extraída no Visual Studio Code.
+3. No menu **Terminal**, escolha **Novo Terminal**.
+4. No PowerShell, instale as dependências:
+
+   ```powershell
+   npm.cmd install
+   ```
+
+5. Inicie o servidor:
+
+   ```powershell
+   npm.cmd start
+   ```
+
+6. Abra `http://localhost:3000` no navegador.
+
+> Se o PowerShell bloquear `npm.ps1`, use `npm.cmd` nos comandos acima.
+
+## Modos e catálogo
+
+A sala é criada em um dos três modos:
+
+- **Dragon Ball Z Clássico:** personagens de Z e dos filmes da fase Z, incluindo a versão clássica de Broly.
+- **Dragon Ball GT:** personagens e formas próprias de GT, como Super Saiyajin 4, Baby, Super 17, Majuub e os Dragões Malignos.
+- **Dragon Ball Super:** deuses, torneios universais, Zamasu, Broly de Super, Super Hero e transformações como God, Blue, Instinto Superior, Orange e Beast.
+
+A revisão do catálogo usa regras explícitas para personagens-base, formas exclusivas e variantes de continuidade. Personagens recorrentes podem aparecer em mais de um modo quando fazem parte dessas sagas. Formas exclusivas não herdam automaticamente todos os modos do personagem-base: por exemplo, **Piccolo Orange e Gohan Beast ficam somente em Super; Super Saiyajin 4 fica somente em GT; God/Blue e Instinto Superior ficam somente em Super**. A versão clássica e a versão de Super de Broly também são separadas. Conteúdo exclusivo de DAIMA e arcos do mangá ainda não adaptados para o anime é filtrado.
+
+O servidor tenta obter personagens e transformações da Dragon Ball API e complementa os dados com o elenco local curado de 136 entradas. Assim, personagens e formas ausentes da API continuam disponíveis; se a API não responder, o catálogo local mantém o jogo funcionando. A contagem exibida na sala depende das entradas válidas para o modo escolhido. Imagens são carregadas de endereços externos; quando não há retrato disponível, a interface usa iniciais do personagem.
+
+## Leilão
+
+- Cada jogador começa com 100 créditos e pode ter até cinco personagens.
+- Os lances podem aumentar 1, 5 ou 10 créditos.
+- Depois de dar um lance, o jogador precisa aguardar outro participante dar um lance antes de cobrir novamente.
+- O primeiro lance de cada personagem começa em 1 crédito.
+- Cada participante tem até três passes. Um personagem só é pulado quando todos os jogadores elegíveis concordam.
+- Se necessário, o sistema acrescenta novas rodadas para completar todas as equipes.
+- Depois do leilão, cada jogador escolhe uma estratégia e pode trocar manualmente os papéis dos cinco integrantes.
+
+## Auto-batalha estratégica 5 × 5
+
+O combate não depende mais de esferas que se chocam. Cada lutador tem retrato, HP individual, papel tático, técnica característica e uma característica de combate. A luta é calculada no servidor e reproduzida igualmente para todos os participantes.
+
+- **Iniciativa:** velocidade determina a ordem de ação em cada rodada.
+- **Ataque:** golpes usam força, técnica e energia; defesa reduz o dano recebido.
+- **Críticos:** ataques podem causar dano ampliado.
+- **Esquivas:** velocidade, papel de movimentação e Instinto Superior aumentam a chance de evitar golpes.
+- **Suporte:** o papel Recuperação de Ki cura aliados feridos.
+- **Ataque de energia:** pode atingir um segundo adversário com dano secundário.
+- **Características individuais:** Saiyajins ganham força quando estão enfraquecidos; Namekuseijins e Majins regeneram parte do HP; Androides têm bônus de consistência; Cell se adapta; formas especiais recebem efeitos próprios.
+- **Sinergias:** combinações como Goku + Vegeta, Gohan + Piccolo, Androides 17 + 18, dois ou mais Saiyajins, Androides ou Namekuseijins concedem bônus coletivos.
+- **Estratégias:** Equilibrada, Ofensiva, Defensiva e Tudo ou nada alteram atributos e comportamento.
+- **Resultado:** nocautes e proporção de HP restante definem o vencedor. Em caso de diferença mínima, o confronto pode terminar empatado.
+
+Cada confronto tem até cinco rodadas e oferece velocidade 1× ou 2×. O servidor aguarda a reprodução terminar nos navegadores conectados para avançar a liga; há um limite de segurança para impedir que uma sessão sem resposta trave a partida. O histórico mostra golpes, cura, esquiva, crítico, dano e nocaute. Em salas com mais de dois jogadores, a liga tem até cinco rodadas classificatórias e termina com uma final entre os dois primeiros: vitória vale 3 pontos, empate 1 e derrota 0.
+
+## Tema e dispositivos
+
+A interface mantém o tema claro, com texto principal escuro, textos secundários mais contrastados, cartões brancos e acentos azuis, vermelhos e âmbar. A arena, a lista de ações, os botões de velocidade e as barras de HP se reorganizam para desktop, tablet e celular.
+
+## Testes
+
+Com Node.js 18 ou superior, rode:
+
+```powershell
+npm.cmd test
+```
+
+Os 16 testes verificam a separação de modos e transformações, as versões de Broly, a escolha do capitão, as imagens de contingência e invariantes da simulação 5 × 5. Eles usam o test runner nativo do Node.js e não precisam abrir o servidor.
+
+## Publicação no Render
+
+O serviço Render deve continuar com:
+
+- Build command: `npm install`
+- Start command: `npm start`
+
+O Render só recebe a versão nova depois que os arquivos forem enviados ao repositório GitHub conectado ao serviço e o deploy terminar. Este ZIP não altera automaticamente o site publicado.
+
+## Limitações conhecidas
+
+- As salas e os créditos existem apenas enquanto o servidor está ativo; ainda não há banco de dados nem contas persistentes.
+- O catálogo completo e os retratos dependem de uma API de terceiros e de conexão externa.
+- Os resultados são simulados no servidor antes da reprodução visual, garantindo que os participantes vejam o mesmo combate. Os movimentos são apresentados como sequência de eventos, não como física em tempo real.
+- A escala de atributos é uma proposta interna de balanceamento e não um ranking oficial de poder da franquia.
+- O projeto é fan-made e não oficial. Dragon Ball, personagens, nomes e imagens pertencem aos respectivos titulares de direitos.
+
+## Arquivos úteis
+
+- `BALANCE_GUIDE.md`: atributos, fórmulas de HP/dano, papéis e sinergias.
+- `ROSTER_AUDIT.md`: critérios para classificar os personagens nos três modos.
+- `tests/game.test.js`: testes automatizados das regras de jogo.
+
+
+## Versão 9.0
+
+- Preparação tática agora exige que cada jogador escolha um capitão entre os cinco integrantes da equipe.
+- O capitão recebe 8% de HP adicional e fornece bônus de 4% de ataque e defesa enquanto permanecer ativo.
+- O combate continua até que todos os personagens de uma equipe estejam com 0 HP; empates só são possíveis se as duas equipes forem eliminadas simultaneamente.
+- A partir da oitava rodada, o desgaste progressivo da arena evita partidas intermináveis com regeneração/esquiva.
+- A reprodução padrão foi desacelerada para 900 ms por ação; 2× reproduz em 450 ms por ação.
+- Personagens sem retrato próprio herdam a imagem da forma-base quando possível; caso contrário, recebem um retrato SVG temático para nunca aparecerem sem imagem. Imagens remotas quebradas usam o mesmo fallback.
+- O anfitrião só consegue iniciar após todos escolherem estratégia e capitão.
+
+
+## Ajustes V9.1
+- Escolha do capitão destacada como primeira etapa obrigatória da preparação.
+- Ritmo padrão da batalha ajustado para 900 ms por ação (2×: 450 ms), com transição mais longa das barras de HP.
+- Extração de URLs de retrato ampliada para diferentes formatos de resposta da API e manutenção de avatar de contingência para imagens indisponíveis.
+
+
+## Versão 10.0 — campeonato de liga com final
+
+- Salas com 3 ou mais participantes disputam até cinco rodadas classificatórias, em calendário circular sem repetir adversários.
+- Vitória vale 3 pontos; empate vale 1; derrota vale 0. A tabela mostra jogos, vitórias, empates, derrotas e pontos.
+- Os dois primeiros colocados após a liga avançam para uma partida final. O vencedor da final é o campeão; em empate, prevalece a melhor campanha da liga.
+- Com 3 a 6 jogadores, todos se enfrentam em turno único. Com 7 a 10, o calendário é limitado às cinco primeiras rodadas para manter o campeonato curto e sem confrontos repetidos.
+- Em rodadas com número ímpar de participantes, há uma folga rotativa sem pontuação automática.
+- Desempates na liga: pontos totais, pontos por jogo (quando há folgas), vitórias, saldo de eliminações e força média do elenco.
+- A partida 1×1 continua em duelo direto, sem fase de liga ou final adicional.
