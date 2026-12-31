@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#edf3fa">
+  <title>Dragon Ball: Battle Auction</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;600;700;800&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="bg-glow"></div>
+  <header class="topbar">
+    <div class="brand"><span class="dragon">龍</span><div><strong>BATTLE AUCTION</strong><small>DRAGON BALL UNIVERSE</small></div></div>
+    <div class="online"><span class="dot"></span> MULTIPLAYER ONLINE</div>
+  </header>
+
+  <main>
+    <section id="entry" class="entry-screen">
+      <div class="hero">
+        <div class="eyebrow">MONTE SEU ESQUADRÃO · DOMINE A ARENA</div>
+        <h1>DRAGON BALL<br><em>BATTLE AUCTION</em></h1>
+        <p>Dispute personagens no leilão, monte seu esquadrão e vença com estratégia, habilidades únicas, formações e sinergias em batalhas automáticas 5 contra 5.</p>
+        <div class="hero-stats"><span>100 <small>CRÉDITOS</small></span><i></i><span>5 <small>VAGAS NO TIME</small></span><i></i><span>10 <small>JOGADORES</small></span></div>
+      </div>
+      <div class="join-card">
+        <div class="card-kicker">ACESSO À ARENA</div>
+        <label for="playerName">NOME DO GUERREIRO</label>
+        <input id="playerName" maxlength="16" placeholder="Digite seu nome" value="Guerreiro">
+        <label for="roomMode" class="room-mode-label">MODO DA NOVA SALA</label>
+        <select id="roomMode" class="room-mode-select">
+          <option value="dbz_classico">Dragon Ball Z Clássico</option>
+          <option value="gt">Dragon Ball GT</option>
+          <option value="super">Dragon Ball Super</option>
+        </select>
+        <p id="roomModeDescription" class="room-mode-description">Saiyajins, Freeza, Androides, Cell e Majin Boo.</p>
+        <small class="room-mode-help">Ao entrar em uma sala existente, vale o modo escolhido pelo anfitrião.</small>
+        <button id="createBtn" class="primary">CRIAR SALA <span>↗</span></button>
+        <div class="or"><span>OU ENTRE EM UMA SALA</span></div>
+        <div class="join-row"><input id="roomCode" maxlength="6" placeholder="CÓDIGO"><button id="joinBtn" class="secondary">ENTRAR</button></div>
+        <p id="entryError" class="error"></p>
+      </div>
+    </section>
+
+    <section id="game" class="game-screen hidden">
+      <div class="roombar">
+        <div><span class="muted">SALA</span> <strong id="roomCodeLabel">------</strong></div>
+        <div id="phaseLabel" class="phase-pill">SALA DE ESPERA</div>
+        <span id="catalogLabel" class="catalog-label">CATÁLOGO CARREGANDO...</span>
+        <button id="copyCodeBtn" class="copy-btn">COPIAR CÓDIGO</button>
+      </div>
+
+      <div class="game-grid">
+        <section class="main-panel">
+          <div id="lobbyPanel" class="panel lobby-panel">
+            <div class="section-head"><div><span class="kicker">PREPARE-SE</span><h2>SALA DE GUERREIROS</h2></div><span class="count" id="playerCount">0/10</span></div>
+            <p class="muted">Compartilhe o código da sala. Quando houver pelo menos dois jogadores, o anfitrião poderá iniciar o leilão.</p>
+            <div class="room-mode-banner"><span>MODO SELECIONADO</span><strong id="roomModeTitle">DRAGON BALL Z CLÁSSICO</strong><small id="roomModeInfo">Saiyajins, Freeza, Androides, Cell e Majin Boo.</small></div>
+            <div id="playerList" class="player-list"></div>
+            <button id="startAuctionBtn" class="primary wide hidden">INICIAR LEILÃO <span>→</span></button>
+            <div id="waitingHost" class="waiting hidden">Aguardando o anfitrião iniciar o leilão...</div>
+          </div>
+
+          <div id="intermissionPanel" class="panel intermission-panel hidden"><div class="intermission-orb">⚡</div><strong>PRÓXIMO GUERREIRO ENTRANDO NA ARENA</strong><span>Os esquadrões foram atualizados. Prepare seu próximo lance.</span></div>
+
+          <div id="auctionPanel" class="panel auction-panel hidden">
+            <div class="auction-top"><span class="kicker">LEILÃO EM ANDAMENTO</span><span id="auctionProgress" class="muted">GUERREIRO 1/10</span></div>
+            <div class="auction-character">
+              <div class="character-portrait-frame">
+                <img id="auctionImage" class="character-portrait" alt="Retrato do personagem em leilão">
+                <div id="auctionImageFallback" class="portrait-fallback">⚡</div>
+                <div class="orb-ring"></div>
+              </div>
+              <div class="character-info">
+                <span id="characterRarity" class="rarity">ÉPICO</span>
+                <h2 id="characterName">GOKU</h2>
+                <p id="characterForm">Forma base</p>
+                <div class="stat-strip" id="auctionStats"></div>
+              </div>
+            </div>
+            <div class="bid-box">
+              <div><span id="currentBidLabel" class="muted">PRIMEIRO LANCE</span><strong><b id="currentBid">1</b> <small>CR</small></strong></div>
+              <div class="timer-wrap"><span class="muted">TEMPO RESTANTE</span><strong id="timer">15</strong><small id="timerHint">Lance nos últimos 3s renova para 3s</small></div>
+            </div>
+            <div class="bid-footer">
+              <span id="highestBidder" class="muted">Nenhum lance ainda</span>
+              <div class="auction-actions">
+                <div class="bid-increments" aria-label="Escolher o incremento do lance">
+                  <button id="bid1Btn" class="primary bid-button" data-increment="1">LANCE <span>+1 CR</span></button>
+                  <button id="bid5Btn" class="primary bid-button bid-step-large" data-increment="5">LANCE <span>+5 CR</span></button>
+                  <button id="bid10Btn" class="primary bid-button bid-step-large" data-increment="10">LANCE <span>+10 CR</span></button>
+                </div>
+                <button id="passBtn" class="pass-button">PASSAR PERSONAGEM</button>
+              </div>
+            </div>
+            <p id="passStatus" class="pass-status">Cada jogador pode passar até 3 personagens por partida.</p>
+            <p id="bidMessage" class="error"></p>
+          </div>
+
+          <div id="strategyPanel" class="panel strategy-panel hidden">
+            <div class="section-head"><div><span class="kicker">PREPARAÇÃO TÁTICA</span><h2>PREPARE SEU ESQUADRÃO</h2></div><span class="live-tag">PÓS-LEILÃO</span></div>
+            <p class="muted strategy-intro">Antes da batalha, siga três passos: escolha seu capitão, defina a estratégia e ajuste a formação. Cada jogador precisa concluir a preparação para liberar o início da luta.</p>
+            <div class="captain-picker-wrap captain-picker-priority">
+              <div class="captain-step-heading"><span class="captain-step-number">1</span><div><strong>ESCOLHA O CAPITÃO</strong><small>Toque em um dos cinco personagens para definir o líder da equipe.</small></div><b class="captain-step-required">OBRIGATÓRIO</b></div>
+              <div id="captainPicker" class="captain-picker"></div>
+              <p id="captainStatus" class="pass-status">O capitão recebe +8% de HP e concede +4% de ataque e defesa à equipe enquanto estiver vivo.</p>
+            </div>
+            <div class="strategy-step-wrap">
+              <div class="captain-step-heading"><span class="captain-step-number">2</span><div><strong>DEFINA A ESTRATÉGIA</strong><small>Escolha como os cinco personagens vão lutar.</small></div></div>
+              <div id="strategyOptions" class="strategy-options">
+                <button class="strategy-option" data-strategy="equilibrado"><strong>EQUILIBRADO</strong><span>Equilíbrio entre ataque, defesa e energia.</span></button>
+                <button class="strategy-option" data-strategy="ataque"><strong>ATAQUE</strong><span>Mais pressão ofensiva, com defesa menor.</span></button>
+                <button class="strategy-option" data-strategy="defesa"><strong>DEFESA</strong><span>Resistência e esquiva em primeiro lugar.</span></button>
+                <button class="strategy-option" data-strategy="tudo_ou_nada"><strong>TUDO OU NADA</strong><span>Potência e grandes viradas, mas alto risco.</span></button>
+              </div>
+            </div>
+            <div class="team-position-editor-wrap">
+              <div class="captain-step-heading"><span class="captain-step-number">3</span><div><strong>AJUSTE A FORMAÇÃO</strong><small>Opcional: toque em dois personagens para trocar seus papéis.</small></div></div>
+              <div id="teamPositionEditor" class="team-position-editor"></div>
+              <p id="teamPositionStatus" class="pass-status">A formação automática sugere os melhores papéis. Você pode reorganizar os cinco personagens.</p>
+            </div>
+            <p id="strategyStatus" class="pass-status">Escolha um capitão e uma estratégia para seu esquadrão.</p>
+          </div>
+
+          <div id="battlePanel" class="panel battle-panel hidden">
+            <div class="section-head"><div><span class="kicker">AUTO-BATALHA ESTRATÉGICA</span><h2>ARENA DE BATALHA</h2></div><span class="live-tag">5 × 5 · AO VIVO</span></div>
+            <div class="battle-progress-track"><div id="battleProgressBar" class="battle-progress-fill"></div></div>
+            <p id="battleProgressText" class="muted">Preparando os confrontos...</p>
+            <section id="leagueStandingsPanel" class="league-standings-panel hidden">
+              <div class="league-standings-heading"><strong>CLASSIFICAÇÃO DA LIGA</strong><small>3 PTS · VITÓRIA &nbsp; 1 PT · EMPATE</small></div>
+              <div class="league-table-wrap">
+                <table class="league-table">
+                  <thead><tr><th>#</th><th>JOGADOR</th><th>J</th><th>V</th><th>E</th><th>D</th><th>PTS</th></tr></thead>
+                  <tbody id="leagueStandingsBody"><tr><td colspan="7">Aguardando a primeira rodada...</td></tr></tbody>
+                </table>
+              </div>
+              <p id="leagueStandingsNote" class="league-standings-note">Os dois primeiros colocados avançam para a final.</p>
+            </section>
+            <div id="battleArena" class="battle-arena">
+              <div class="arena-scoreline">
+                <div class="arena-team-label team-a"><span class="arena-color-dot"></span><strong id="battleArenaLeftName">Equipe A</strong></div>
+                <div class="arena-clock" id="battleArenaClock">PREPARAÇÃO</div>
+                <div class="arena-team-label team-b"><strong id="battleArenaRightName">Equipe B</strong><span class="arena-color-dot"></span></div>
+              </div>
+              <div class="battle-speed-controls" aria-label="Velocidade da batalha"><span>VELOCIDADE</span><button type="button" data-battle-speed="1" class="selected">1× · DETALHADA</button><button type="button" data-battle-speed="2">2×</button></div>
+              <div class="battle-teams-view">
+                <section class="battle-team-column team-a"><div class="battle-team-heading"><strong id="battleTeamLeftTitle">EQUIPE AZUL</strong><small>FORMAÇÃO E HP</small></div><div id="battleTeamLeft" class="battle-roster"></div></section>
+                <div class="battle-versus-column"><div class="battle-versus-mark">VS</div><strong>INICIATIVA</strong><p>Os personagens agem automaticamente conforme velocidade, função e estratégia.</p></div>
+                <section class="battle-team-column team-b"><div class="battle-team-heading"><strong id="battleTeamRightTitle">EQUIPE VERMELHA</strong><small>FORMAÇÃO E HP</small></div><div id="battleTeamRight" class="battle-roster"></div></section>
+              </div>
+              <div class="arena-probability"><span id="battleArenaProbabilityLabel">EQUIPE A 50% · EQUIPE B 50%</span><div class="arena-probability-track"><div id="battleArenaProbability" class="arena-probability-fill"></div></div></div>
+              <strong id="battleArenaStatus" class="arena-status">AGUARDANDO O PRÓXIMO CONFRONTO</strong>
+              <p id="battleArenaOutcome" class="arena-outcome">A batalha será resolvida em turnos, com técnicas individuais, suportes, esquivas e nocautes.</p>
+              <small id="battleArenaDetail" class="arena-detail">Atributos, formação, estratégia e sinergias influenciam o resultado.</small>
+              <div class="arena-hp-legend"><span><i class="hp-dot hp-a"></i> Vida individual em tempo real</span><span>Suporte e habilidades especiais podem mudar o rumo da luta.</span></div>
+              <div class="battle-combat-log-wrap"><div class="battle-combat-log-heading">ÚLTIMAS AÇÕES</div><div id="battleCombatLog" class="battle-combat-log"><div class="battle-action-entry"><span>INÍCIO</span><p>Aguardando o início da luta.</p></div></div></div>
+            </div>
+            <div id="battleFeed" class="battle-feed"><div class="battle-placeholder">⚡ Os resultados dos confrontos aparecerão aqui.</div></div>
+          </div>
+
+          <div id="resultPanel" class="panel result-panel hidden">
+            <div class="winner-banner"><span>CAMPEÃO DA ARENA</span><h2 id="winnerName">GUERREIRO</h2><strong id="winnerSummary">0 VITÓRIAS</strong></div>
+            <div class="result-heading"><span>CAMPEÃO · FINALISTA · TABELA DA LIGA</span><span>VITÓRIAS · PONTOS</span></div>
+            <div id="resultList" class="result-list"></div>
+            <button id="returnMenuBtn" class="primary wide return-menu-btn">VOLTAR AO MENU PRINCIPAL</button>
+            <p class="muted result-note">A liga usa 3 pontos por vitória e 1 por empate. Ao fim das rodadas classificatórias, os dois primeiros disputam a final; o vencedor da final é o campeão. O 1×1 continua em duelo direto.</p>
+          </div>
+        </section>
+
+        <aside class="side-panel">
+          <div class="panel">
+            <div class="section-head"><h3>JOGADORES</h3><span class="live-tag">AO VIVO</span></div>
+            <div id="sidePlayers" class="side-players"></div>
+          </div>
+          <div class="panel log-panel"><div class="section-head"><h3>RADAR DA ARENA</h3></div><div id="activityLog" class="activity-log"><p>Conecte-se para começar...</p></div></div>
+          <div class="panel rules"><h3>REGRAS RÁPIDAS</h3><p>• Cada jogador começa com 100 créditos.</p><p>• Escolha lances de 1, 5 ou 10 créditos.</p><p>• Depois de dar um lance, aguarde outro jogador antes de cobrir novamente.</p><p>• Cada equipe pode ter até 5 personagens.</p><p>• Cada jogador tem 3 passes; o personagem só é pulado se todos os jogadores elegíveis concordarem.</p><p>• Após o leilão, cada jogador escolhe uma estratégia e um capitão para sua equipe.</p><p>• O capitão recebe 8% de HP adicional e concede +4% de ataque e defesa enquanto estiver vivo.</p><p>• As batalhas são auto-batalhas 5 × 5 por turnos; só terminam quando todos os personagens de uma equipe chegam a 0 HP.</p><p>• Papéis, formações, habilidades e sinergias influenciam o combate. Assista em 1× detalhada ou 2×.</p><p>• Com 3 ou mais jogadores, há até 5 rodadas de liga (3 pontos por vitória, 1 por empate) e uma final entre os dois melhores. São no máximo 6 rodadas de campeonato.</p></div>
+        </aside>
+      </div>
+
+      <section id="teamsDock" class="panel teams-dock">
+        <div class="section-head teams-heading"><div><span class="kicker">VISÃO GERAL DA PARTIDA</span><h2>ESQUADRÕES DOS JOGADORES</h2></div><span id="teamPanelCount" class="count">0 EQUIPES</span></div>
+        <p class="muted teams-subtitle">Os esquadrões ficam visíveis para todos durante o leilão e a batalha.</p>
+        <div id="teamOverview" class="team-overview"></div>
+        <div class="team-actions">
+          <button id="battleBtn" class="primary wide hidden">INICIAR BATALHA <span>⚡</span></button>
+          <div id="waitingBattle" class="waiting hidden">Aguardando todos escolherem suas estratégias...</div>
+        </div>
+      </section>
+    </section>
+  </main>
+  <footer>PROTÓTIPO FAN-MADE NÃO OFICIAL · VERSÃO 10.0 · NAVEGADOR DESKTOP E MOBILE</footer>
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="client.js"></script>
+</body>
+</html>
