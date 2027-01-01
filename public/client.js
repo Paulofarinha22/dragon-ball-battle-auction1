@@ -480,6 +480,21 @@ function renderAuction(state) {
     ["DEF", stats.defesa], ["ENE", stats.energia]
   ].map(([label, value]) => `<span><b>${label}</b>${Number(value) || "—"}</span>`).join("");
 
+  const preview = auction.preview;
+  const synergies = preview?.newSynergies?.[myId] || [];
+  $("auctionAbility").replaceChildren(...(preview ? [
+    ["Golpe", preview.move],
+    ["Característica", preview.trait],
+    ["Sinergia com seu time", synergies.join(", ") || "nenhuma nova"]
+  ] : []).map(([label, text], index) => {
+    const line = document.createElement("p");
+    const title = document.createElement("b");
+    title.textContent = `${label}: `;
+    line.append(title, text);
+    if (index === 2 && synergies.length) line.className = "has-synergy";
+    return line;
+  }));
+
   const bidder = state.players.find(player => player.id === auction.highestBidder);
   $("highestBidder").textContent = auction.lastBidder === myId ? "Seu lance foi registrado. Aguarde outro jogador." : (bidder ? `Líder: ${bidder.name}` : "Nenhum lance ainda");
   const me = state.players.find(player => player.id === myId);

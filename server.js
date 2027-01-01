@@ -787,6 +787,36 @@ function makeCode() {
   return code;
 }
 
+const TRAIT_INFO = {
+  instinto: "Instinto: esquiva muito mais",
+  anjo: "Anjo: esquiva mais e causa +4,5% de dano",
+  saiyajin: "Saiyajin: +13% de dano com pouco HP",
+  android: "Androide: +4% de dano",
+  potencial: "Potencial: +6% de dano",
+  destruidor: "Destruidor: +12% de dano",
+  fusao: "Fusão: +4,5% de dano",
+  guardiao: "Guardião: defesa 18% maior",
+  assassino: "Assassino: mais golpes críticos e mais fortes",
+  curandeiro: "Curandeiro: cura os aliados",
+  regeneracao: "Regeneração: recupera HP ao agir",
+  namekuseijin: "Namekuseijin: recupera HP ao agir",
+  adaptacao: "Adaptação: recupera HP ao agir",
+  guerreiro: "Guerreiro: sem efeito especial"
+};
+
+// O que o jogador precisa saber antes de dar o lance.
+function auctionPreview(character, players) {
+  const labels = team => teamSynergyFor(team).label.split(" · ").filter(label => label !== "Sem sinergia especial");
+  return {
+    move: signatureMoveFor(character),
+    trait: TRAIT_INFO[combatTraitFor(character)] || TRAIT_INFO.guerreiro,
+    newSynergies: Object.fromEntries(players.map(player => {
+      const current = labels(player.team);
+      return [player.id, labels([...player.team, character]).filter(label => !current.includes(label))];
+    }))
+  };
+}
+
 function publicRoom(room) {
   return {
     code: room.code,
@@ -812,6 +842,7 @@ function publicRoom(room) {
     })),
     auction: room.auction ? {
       character: room.auction.character,
+      preview: auctionPreview(room.auction.character, [...room.players.values()]),
       currentBid: room.auction.currentBid,
       highestBidder: room.auction.highestBidder,
       lastBidder: room.auction.lastBidder || null,
@@ -2274,6 +2305,7 @@ module.exports = {
   buildLeagueSchedule,
   areAllBattlePlayersReady,
   teamSynergyFor,
+  auctionPreview,
   signatureMoveFor,
   combatTraitFor,
   makeStats,

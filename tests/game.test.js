@@ -532,3 +532,11 @@ test('V11 apresenta reconexão, saída do lobby e retrato de contingência no na
   assert.match(client, /image\.dataset\.imageKey !== imageKey/);
   assert.match(client, /addEventListener\("click", leaveRoomToMenu\)/);
 });
+
+require("node:test")("o leilão mostra só a sinergia nova para cada jogador", () => {
+  const { auctionPreview } = require("../server");
+  const fighter = name => ({ name, race: "Saiyan", form: "" });
+  const preview = auctionPreview(fighter("Vegeta"), [{ id: "a", team: [fighter("Goku")] }, { id: "b", team: [] }]);
+  require("node:assert").ok(preview.newSynergies.a.includes("Rivalidade Saiyajin"));
+  require("node:assert").deepStrictEqual(preview.newSynergies.b, []);
+});
