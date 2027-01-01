@@ -18,7 +18,10 @@ const AUCTION_SECONDS = 10;
 const PREPARATION_SECONDS = 60;
 const SUDDEN_DEATH_SECONDS = 3;
 const BATTLE_TURN_DELAY_MS = 900; // pausa mais longa para acompanhar a queda do HP a cada ação
-const BETWEEN_CONFRONTS_MS = 250; // intervalo curto antes do próximo duelo da liga
+const VICTORY_ANIMATION_MS = 2400; // comemoração visível ao fim de cada confronto
+const BETWEEN_CONFRONTS_MS = VICTORY_ANIMATION_MS + 450; // a próxima luta começa após a comemoração
+const HOST_HANDOFF_DELAY_MS = 8000; // janela para reconexão rápida antes de trocar o anfitrião
+const PLAYER_IDLE_MS = 180000; // três minutos sem interação humana
 const READY_GRACE_MS = 2200; // evita que um navegador lento segure toda a sala
 const BATTLE_WATCHDOG_EXTRA_MS = 5000; // margem de segurança após a duração prevista
 const MIN_BATTLE_WATCHDOG_MS = 10000;
@@ -894,7 +897,7 @@ function publicRoom(room) {
       isHost: player.id === room.hostId,
       isBot: Boolean(player.isBot),
       isOnline: Boolean(player.isBot || player.online),
-      isIdle: !player.isBot && player.online && Date.now() - (player.lastActivityAt || Date.now()) > 180000
+      isIdle: playerIsIdle(player)
     })),
     auction: room.auction ? {
       character: room.auction.character,
@@ -1917,6 +1920,8 @@ io.on("connection", socket => {
       timer: null,
       botTimer: null,
       battleTimer: null,
+      hostHandoffTimer: null,
+      hostHandoff: null,
       battle: null,
       log: [],
       chat: [],
@@ -1950,8 +1955,9 @@ io.on("connection", socket => {
       duplicate.disconnectTimer = null;
       duplicate.socketId = socket.id;
       duplicate.online = true;
-      duplicate.lastActivityAt = Date.now();
+      recordPlayerActivity(duplicate);
       duplicate.name = cleanName(name || duplicate.name);
+      restoreHostAfterReconnect(room, duplicate);
       socket.data.playerId = duplicate.id;
       socket.join(room.code);
       cb?.({ ok: true, code: room.code, playerId: duplicate.id, sessionToken: token, state: publicRoom(room) });
@@ -1985,7 +1991,8 @@ io.on("connection", socket => {
     }
     player.socketId = socket.id;
     player.online = true;
-    player.lastActivityAt = Date.now();
+    recordPlayerActivity(player);
+    restoreHostAfterReconnect(room, player);
     socket.data.playerId = player.id;
     socket.join(room.code);
     const currentEvent = room.battle?.currentEvent || null;
@@ -2041,6 +2048,10 @@ io.on("connection", socket => {
     const target = room.players.get(String(playerId || ""));
     if (!target || target.isBot || target.id === host.id) return cb?.({ ok: false, error: "Escolha outro jogador conectado para receber a liderança." });
     if (!target.online) return cb?.({ ok: false, error: "Esse jogador está desconectado." });
+    if (room.hostHandoffTimer) clearTimeout(room.hostHandoffTimer);
+    room.hostHandoffTimer = null;
+    room.hostHandoff = null; // uma transferência manual substitui qualquer retorno automático
+    recordPlayerActivity(host);
     room.hostId = target.id;
     log(room, `${host.name} transferiu a liderança para ${target.name}.`);
     broadcast(room);
@@ -2073,7 +2084,7 @@ io.on("connection", socket => {
     room.chat ||= [];
     room.chat.push(chatMessage);
     room.chat = room.chat.slice(-50);
-    player.lastActivityAt = Date.now();
+    recordPlayerActivity(player);
     io.to(room.code).emit("room:chat", chatMessage);
     cb?.({ ok: true });
   });
@@ -2081,7 +2092,13 @@ io.on("connection", socket => {
   socket.on("presence:heartbeat", () => {
     const room = findRoom(socket);
     const player = findPlayer(room, socket);
-    if (player) player.lastActivityAt = Date.now();
+    if (player) recordPresenceHeartbeat(player);
+  });
+
+  socket.on("presence:activity", () => {
+    const room = findRoom(socket);
+    const player = findPlayer(room, socket);
+    if (player) recordPlayerActivity(player);
   });
 
   socket.on("auction:start", (_, cb) => {
@@ -2135,7 +2152,7 @@ io.on("connection", socket => {
       scheduleAuctionFinish(room);
     }
     log(room, `${player.name} aumentou o lance em ${step} crédito(s), para ${nextBid}, por ${room.auction.character.name}.`);
-    player.lastActivityAt = Date.now();
+    recordPlayerActivity(player);
     broadcast(room);
     if (!tryQuickSale(room)) scheduleBotAuctionAction(room);
     cb?.({ ok: true });
@@ -2174,7 +2191,7 @@ io.on("connection", socket => {
     }
     room.auction.passVotes.add(player.id);
     log(room, `${player.name} votou para pular ${room.auction.character.name} (${room.auction.passVotes.size} votos).`);
-    player.lastActivityAt = Date.now();
+    recordPlayerActivity(player);
     const passed = tryPassCurrentCharacter(room);
     if (!passed) broadcast(room);
     cb?.({ ok: true, voted: !passed, passed });
@@ -2197,7 +2214,7 @@ io.on("connection", socket => {
     assigned[to].classKey = roleFrom;
     player.team = assigned;
     log(room, `${player.name} trocou as posições de ${player.team[from].name} e ${player.team[to].name}.`);
-    player.lastActivityAt = Date.now();
+    recordPlayerActivity(player);
     broadcast(room);
     cb?.({ ok: true });
   });
@@ -2209,7 +2226,7 @@ io.on("connection", socket => {
     if (!Object.prototype.hasOwnProperty.call(STRATEGIES, strategy)) return cb?.({ ok: false, error: "Estratégia inválida." });
     if (!player) return cb?.({ ok: false, error: "Jogador não encontrado." });
     player.strategy = strategy;
-    player.lastActivityAt = Date.now();
+    recordPlayerActivity(player);
     log(room, `${player.name} escolheu a estratégia ${STRATEGIES[strategy].label}.`);
     broadcast(room);
     cb?.({ ok: true });
@@ -2223,7 +2240,7 @@ io.on("connection", socket => {
     const selected = player.team.find(character => String(character.id) === String(characterId));
     if (!selected) return cb?.({ ok: false, error: "Escolha um personagem que pertença ao seu esquadrão." });
     player.captainId = selected.id;
-    player.lastActivityAt = Date.now();
+    recordPlayerActivity(player);
     log(room, `${player.name} escolheu ${selected.name} como capitão do esquadrão.`);
     broadcast(room);
     cb?.({ ok: true });
@@ -2272,6 +2289,19 @@ io.on("connection", socket => {
       const currentPlayer = currentRoom?.players.get(player.id);
       if (currentPlayer && !currentPlayer.online) removePlayer(currentRoom, currentPlayer, "foi removido após o prazo de reconexão");
     }, OFFLINE_GRACE_MS);
+    if (room.hostId === player.id) {
+      if (room.hostHandoffTimer) clearTimeout(room.hostHandoffTimer);
+      room.hostHandoffTimer = setTimeout(() => {
+        const currentRoom = rooms.get(room.code);
+        if (!currentRoom) return;
+        currentRoom.hostHandoffTimer = null;
+        const currentPlayer = currentRoom.players.get(player.id);
+        if (currentPlayer && !currentPlayer.online && currentRoom.hostId === currentPlayer.id
+          && handoffDisconnectedHost(currentRoom, currentPlayer)) {
+          broadcast(currentRoom);
+        }
+      }, HOST_HANDOFF_DELAY_MS);
+    }
     if (room.battle?.readyPlayers) room.battle.readyPlayers.delete(player.id);
     log(room, `${player.name} desconectou. A vaga ficará reservada por 5 minutos para reconexão.`);
     broadcast(room);
@@ -2294,6 +2324,55 @@ function findPlayer(room, socket) {
   return player && player.socketId === socket.id ? player : null;
 }
 
+function playerIsIdle(player, now = Date.now()) {
+  return Boolean(player && !player.isBot && player.online
+    && now - Number(player.lastActivityAt || 0) > PLAYER_IDLE_MS);
+}
+
+function recordPresenceHeartbeat(player, now = Date.now()) {
+  if (!player || player.isBot) return false;
+  player.lastHeartbeatAt = now;
+  return true;
+}
+
+function recordPlayerActivity(player, now = Date.now()) {
+  if (!player || player.isBot) return false;
+  player.lastActivityAt = now;
+  player.lastHeartbeatAt = now;
+  return true;
+}
+
+function handoffDisconnectedHost(room, disconnectedPlayer) {
+  if (!room || !disconnectedPlayer || room.hostId !== disconnectedPlayer.id || disconnectedPlayer.online) return false;
+  const successor = [...room.players.values()].find(player =>
+    player.id !== disconnectedPlayer.id && !player.isBot && player.online);
+  if (!successor) return false;
+
+  const originalHostId = room.hostHandoff?.originalHostId || disconnectedPlayer.id;
+  room.hostId = successor.id;
+  room.hostHandoff = { originalHostId, actingHostId: successor.id };
+  log(room, `${successor.name} assumiu temporariamente a liderança enquanto ${disconnectedPlayer.name} está desconectado.`);
+  return true;
+}
+
+function restoreHostAfterReconnect(room, player) {
+  if (!room || !player) return false;
+  if (room.hostId === player.id && room.hostHandoffTimer) {
+    clearTimeout(room.hostHandoffTimer);
+    room.hostHandoffTimer = null;
+    return true;
+  }
+
+  const handoff = room.hostHandoff;
+  if (!handoff || handoff.originalHostId !== player.id || room.hostId !== handoff.actingHostId) return false;
+  if (room.hostHandoffTimer) clearTimeout(room.hostHandoffTimer);
+  room.hostHandoffTimer = null;
+  room.hostId = player.id;
+  room.hostHandoff = null;
+  log(room, `${player.name} reconectou e recuperou a liderança original da sala.`);
+  return true;
+}
+
 function transferHost(room, excludingId = null) {
   const candidates = [...room.players.values()].filter(player => player.id !== excludingId && !player.isBot);
   const next = candidates.find(player => player.online) || candidates[0] || null;
@@ -2304,6 +2383,13 @@ function transferHost(room, excludingId = null) {
 function removePlayer(room, player, reason = "saiu da sala") {
   if (!room || !player) return;
   if (player.disconnectTimer) clearTimeout(player.disconnectTimer);
+  if (room.hostHandoffTimer && room.hostId === player.id) {
+    clearTimeout(room.hostHandoffTimer);
+    room.hostHandoffTimer = null;
+  }
+  if (room.hostHandoff && [room.hostHandoff.originalHostId, room.hostHandoff.actingHostId].includes(player.id)) {
+    room.hostHandoff = null;
+  }
   room.players.delete(player.id);
   if (room.auction?.passVotes) room.auction.passVotes.delete(player.id);
   if (room.battle?.readyPlayers) room.battle.readyPlayers.delete(player.id);
@@ -2317,6 +2403,7 @@ function removePlayer(room, player, reason = "saiu da sala") {
     if (room.battleTimer) clearTimeout(room.battleTimer);
     if (room.botTimer) clearTimeout(room.botTimer);
     if (room.battle?.readyGraceTimer) clearTimeout(room.battle.readyGraceTimer);
+    if (room.hostHandoffTimer) clearTimeout(room.hostHandoffTimer);
     rooms.delete(room.code);
   } else {
     broadcast(room);
@@ -2338,6 +2425,7 @@ function createPlayer(name, sessionToken, socket, options = {}) {
     online: Boolean(socket),
     isBot: Boolean(options.isBot),
     lastActivityAt: Date.now(),
+    lastHeartbeatAt: Date.now(),
     disconnectTimer: null
   };
 }
@@ -2384,6 +2472,14 @@ module.exports = {
   battleArenaPayload,
   canVoteToPass,
   normalizeSessionToken,
+  playerIsIdle,
+  recordPresenceHeartbeat,
+  recordPlayerActivity,
+  handoffDisconnectedHost,
+  restoreHostAfterReconnect,
+  VICTORY_ANIMATION_MS,
+  BETWEEN_CONFRONTS_MS,
+  HOST_HANDOFF_DELAY_MS,
   io,
   ROOM_MODES
 };
