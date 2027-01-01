@@ -514,6 +514,10 @@ function renderAuction(state) {
   const canPass = Boolean(me && me.team.length < 5 && !auction.highestBidder);
   $("passBtn").disabled = !canPass;
   $("passBtn").textContent = hasVoted ? "RETIRAR MEU VOTO" : "PASSAR PERSONAGEM";
+  if (auction.highestBidder) {
+    $("passBtn").textContent = hasVoted ? "VOCÊ DESISTIU" : "DESISTIR DESTE LANCE";
+    $("passBtn").disabled = hasVoted || !me || me.team.length >= 5 || auction.highestBidder === myId;
+  }
   $("passStatus").textContent = auction.highestBidder
     ? "Votação encerrada: já existe um lance."
     : `Votos para pular: ${auction.passVoteCount || 0}/${auction.passEligibleCount || 0} · Passes ilimitados; é necessária unanimidade.`;

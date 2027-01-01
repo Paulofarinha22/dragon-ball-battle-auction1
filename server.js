@@ -791,7 +791,7 @@ function makeCode() {
 const TRAIT_INFO = {
   instinto: "Instinto: esquiva muito mais",
   anjo: "Anjo: esquiva mais e causa +4,5% de dano",
-  saiyajin: "Saiyajin: +13% de dano com pouco HP",
+  saiyajin: "Saiyajin: transforma com pouco HP (+20% de dano)",
   android: "Androide: +4% de dano",
   potencial: "Potencial: +6% de dano",
   destruidor: "Destruidor: +12% de dano",
@@ -856,6 +856,20 @@ function finishPreparation(room) {
   }
   log(room, "Tempo de preparação esgotado: as escolhas que faltavam foram feitas automaticamente.");
   startBattle(room);
+}
+
+// Vende na hora quando os adversários desistem ou não podem cobrir.
+function tryQuickSale(room) {
+  const auction = room.auction;
+  if (!auction?.highestBidder) return false;
+  const rivals = [...room.players.values()].filter(p => canVoteToPass(p) && p.id !== auction.highestBidder
+    && p.credits - (auction.currentBid + 1) >= Math.max(0, TEAM_SIZE - p.team.length - 1));
+  const humans = rivals.filter(p => !p.isBot);
+  const botsMayBid = rivals.length > humans.length && !room.players.get(auction.highestBidder)?.isBot;
+  if (rivals.length && (!auction.passVotes.size || botsMayBid || !humans.every(p => auction.passVotes.has(p.id)))) return false;
+  clearTimeout(room.timer);
+  finishAuction(room);
+  return true;
 }
 
 function publicRoom(room) {
@@ -1380,6 +1394,11 @@ function simulateTeamMatch(playerA, playerB) {
   const strategyB = playerB.strategy || "equilibrado";
   const teamA = assignTeamClasses(playerA.team).map(character => makeCombatant(character, strategyA, String(playerA.captainId || "") === String(character.id)));
   const teamB = assignTeamClasses(playerB.team).map(character => makeCombatant(character, strategyB, String(playerB.captainId || "") === String(character.id)));
+  // Créditos que sobraram: +0,5% de HP por crédito, até 10%.
+  for (const [team, owner] of [[teamA, playerA], [teamB, playerB]]) {
+    const boost = 1 + Math.min(20, Math.max(0, Number(owner.credits) || 0)) * 0.005;
+    for (const fighter of team) fighter.maxHp = fighter.hp = fighter.startingHp = Math.round(fighter.maxHp * boost);
+  }
   const synergyA = teamSynergyFor(teamA);
   const synergyB = teamSynergyFor(teamB);
 
@@ -1447,7 +1466,9 @@ function simulateTeamMatch(playerA, playerB) {
         continue;
       }
 
-      const weakHealthBonus = actor.trait === "saiyajin" && actor.hp / actor.maxHp < 0.42 ? 1.13 : 1;
+      const weakHealthBonus = actor.trait === "saiyajin" && actor.hp / actor.maxHp < 0.42 ? 1.2 : 1;
+      const transformed = weakHealthBonus > 1 && !actor.transformed;
+      if (transformed) actor.transformed = true;
       const traitBonus = actor.trait === "android" ? 1.04 : actor.trait === "potencial" ? 1.06 : actor.trait === "anjo" ? 1.045 : actor.trait === "destruidor" ? 1.12 : actor.trait === "fusao" ? 1.045 : 1;
       const roleBonus = actor.classKey === "ataque" ? 1.095 : actor.classKey === "energia" ? 1.07 : actor.classKey === "defesa" ? 0.96 : 1;
       const strategyBonus = ownStrategy === "ataque" ? 1.06 : ownStrategy === "defesa" ? 0.98 : ownStrategy === "tudo_ou_nada" ? 1.05 : 1;
@@ -1491,7 +1512,7 @@ function simulateTeamMatch(playerA, playerB) {
         round, actorSide: entry.side, actorId: actor.id, actorName: actor.name, actorImage: actor.image || "",
         targetSide: 1 - entry.side, targetId: target.id, targetName: target.name,
         actionType: "attack", ability: actor.signatureMove, damage, targetHp: target.hp, targetMaxHp: target.maxHp,
-        knockedOut, critical, dodged: false, secondary, selfHeal, captainKnockedOut: captainKO, probabilityA, note: lastHighlight
+        knockedOut, critical, transformed, dodged: false, secondary, selfHeal, captainKnockedOut: captainKO, probabilityA, note: lastHighlight
       });
       if (!living(teamA).length || !living(teamB).length) break;
     }
@@ -1916,7 +1937,11 @@ io.on("connection", socket => {
   socket.on("room:join", ({ code, name, sessionToken }, cb) => {
     const room = rooms.get(String(code || "").trim().toUpperCase());
     if (!room) return cb?.({ ok: false, error: "Sala não encontrada." });
-    if (room.phase !== "lobby") return cb?.({ ok: false, error: "Essa partida já começou." });
+    const returning = [...room.players.values()].some(p => p.reconnectToken === normalizeSessionToken(sessionToken));
+    if (room.phase !== "lobby" && !returning) {
+      socket.join(room.code);
+      return cb?.({ ok: true, spectator: true, state: publicRoom(room) });
+    }
     if (room.players.size >= 10) return cb?.({ ok: false, error: "Sala lotada (máximo de 10 jogadores)." });
     const token = normalizeSessionToken(sessionToken);
     const duplicate = [...room.players.values()].find(player => player.reconnectToken === token);
@@ -2112,7 +2137,20 @@ io.on("connection", socket => {
     log(room, `${player.name} aumentou o lance em ${step} crédito(s), para ${nextBid}, por ${room.auction.character.name}.`);
     player.lastActivityAt = Date.now();
     broadcast(room);
-    scheduleBotAuctionAction(room);
+    if (!tryQuickSale(room)) scheduleBotAuctionAction(room);
+    cb?.({ ok: true });
+  });
+
+  socket.on("room:rematch", (_, cb) => {
+    const room = findRoom(socket);
+    const host = findPlayer(room, socket);
+    if (!host || room.hostId !== host.id || room.phase !== "finished") return cb?.({ ok: false, error: "Só o anfitrião pode pedir revanche ao fim da partida." });
+    clearTimeout(room.battleTimer);
+    for (const player of room.players.values()) Object.assign(player, { team: [], credits: STARTING_CREDITS, captainId: null, strategy: null });
+    Object.assign(room, { phase: "lobby", auction: null, battle: null, result: null, auctionOrder: [], auctionIndex: 0 });
+    log(room, "Revanche! A sala voltou para a espera.");
+    broadcast(room);
+    broadcastPublicRooms();
     cb?.({ ok: true });
   });
 
@@ -2120,7 +2158,12 @@ io.on("connection", socket => {
     const room = findRoom(socket);
     const player = findPlayer(room, socket);
     if (!room || room.phase !== "auction" || !room.auction) return cb?.({ ok: false, error: "Não há personagem em leilão." });
-    if (room.auction.highestBidder) return cb?.({ ok: false, error: "Já houve lance por este personagem. A votação foi encerrada." });
+    if (player && room.auction.highestBidder) {
+      if (player.id === room.auction.highestBidder || !canVoteToPass(player)) return cb?.({ ok: false, error: "Você não pode desistir deste lance." });
+      room.auction.passVotes.add(player.id);
+      if (!tryQuickSale(room)) broadcast(room);
+      return cb?.({ ok: true, voted: true });
+    }
     if (!player) return cb?.({ ok: false, error: "Jogador não encontrado." });
     if (!canVoteToPass(player)) return cb?.({ ok: false, error: "Sua equipe já está completa." });
     if (room.auction.passVotes.has(player.id)) {

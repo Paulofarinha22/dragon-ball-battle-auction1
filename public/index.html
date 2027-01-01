@@ -120,6 +120,7 @@
           <div id="strategyPanel" class="panel strategy-panel hidden">
             <div class="section-head"><div><span class="kicker">PREPARAÇÃO TÁTICA</span><h2>PREPARE SEU ESQUADRÃO</h2></div><span class="live-tag">PÓS-LEILÃO</span></div>
             <p id="prepTimer" class="prep-timer" role="timer"></p>
+            <p class="muted">Créditos que sobraram viram semente dos deuses: +0,5% de HP cada (até 10%).</p>
             <p class="muted strategy-intro">Antes da batalha, siga três passos: escolha seu capitão, defina a estratégia e ajuste a formação. Cada jogador precisa concluir a preparação para liberar o início da luta.</p>
             <div class="captain-picker-wrap captain-picker-priority">
               <div class="captain-step-heading"><span class="captain-step-number">1</span><div><strong>ESCOLHA O CAPITÃO</strong><small>Toque em um dos cinco personagens para definir o líder da equipe.</small></div><b class="captain-step-required">OBRIGATÓRIO</b></div>
@@ -183,6 +184,7 @@
             <div class="winner-banner"><span>CAMPEÃO DA ARENA</span><h2 id="winnerName">GUERREIRO</h2><strong id="winnerSummary">0 VITÓRIAS</strong></div>
             <div class="result-heading"><span>CAMPEÃO · FINALISTA · TABELA DA LIGA</span><span>VITÓRIAS · PONTOS</span></div>
             <div id="resultList" class="result-list"></div>
+            <button id="rematchBtn" class="secondary wide return-menu-btn">REVANCHE COM A MESMA SALA</button>
             <button id="returnMenuBtn" class="primary wide return-menu-btn">VOLTAR AO MENU PRINCIPAL</button>
             <p class="muted result-note">A liga usa 3 pontos por vitória e 1 por empate. Ao fim das rodadas classificatórias, os dois primeiros disputam a final; o vencedor da final é o campeão. O 1×1 continua em duelo direto.</p>
           </div>
@@ -221,5 +223,6 @@
   <script src="/socket.io/socket.io.js"></script>
   <script src="client.js"></script>
   <script src="sounds.js"></script>
+  <script src="extras.js"></script>
 </body>
 </html>

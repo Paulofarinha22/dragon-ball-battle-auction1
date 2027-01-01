@@ -737,3 +737,8 @@ body::after{height:clamp(70px,17vh,160px);background:#cf8a55;opacity:.6;clip-pat
 .secondary{background:#1746a2;color:#fff;border:2px solid #10213f}
 .topbar .online{margin-left:auto}
 .sound-btn{margin-left:12px;padding:6px 10px;border:2px solid #10213f;border-radius:999px;background:#fff;color:#10213f;font:700 11px Roboto,sans-serif;cursor:pointer}
+.fx-float{position:absolute;left:50%;top:20%;z-index:5;pointer-events:none;white-space:nowrap;font:800 15px "Russo One",sans-serif;color:#dc2626;text-shadow:0 0 3px #fff,0 0 3px #fff;animation:fx-rise .8s ease-out forwards}
+.fx-float.power{color:#c2410c;font-size:18px;top:0}
+.fx-float.heal{color:#15803d}
+@keyframes fx-rise{from{transform:translate(-50%,0)}to{transform:translate(-50%,-30px);opacity:0}}
+.spectator .auction-actions,.spectator .chat-form,.spectator #rematchBtn{display:none}
