@@ -242,6 +242,43 @@ test('normalizador reconhece variações comuns do campo de imagem da API', () =
   assert.equal(game.normalizeCharacter({ id: 5, name: 'Trunks' }, 'character').image, '');
 });
 
+test('Dr. Gero herda o retrato da entrada Android 20 da Dragon Ball API', () => {
+  const officialImage = 'https://dragonball-api.com/characters/android20.webp';
+  const apiAndroid20 = game.normalizeCharacter({
+    id: 25,
+    name: 'Android 20 (Dr. Gero)',
+    image: officialImage,
+    race: 'Android'
+  }, 'character');
+  apiAndroid20.modes = modes(apiAndroid20);
+
+  const curatedGero = game.FALLBACK_CHARACTERS.find(character => character.id === 'android20');
+  assert.ok(curatedGero, 'o Dr. Gero precisa existir no catálogo complementar');
+  const localGero = {
+    ...curatedGero,
+    modes: modes(curatedGero),
+    image: ''
+  };
+
+  const resolved = game.resolveCharacterImages([apiAndroid20, localGero]);
+  const gero = resolved.find(character => character.id === 'android20');
+  assert.ok(gero, 'o Dr. Gero complementar precisa continuar disponível');
+  assert.equal(gero.image, officialImage, 'Dr. Gero deve usar o retrato do Android 20, não o avatar genérico DG');
+  assert.equal(gero.imageFallback, false);
+});
+
+test('aliases de personagens permitem reutilizar retratos da API sem misturar modos', () => {
+  const beerusImage = 'https://dragonball-api.com/characters/beerus.webp';
+  const resolved = game.resolveCharacterImages([
+    { id: 'api-beerus', name: 'Beerus', form: 'Forma base', image: beerusImage, modes: ['super'] },
+    { id: 'bills', name: 'Bills', form: 'Deus da Destruição', image: '', modes: ['super'] },
+    { id: 'api-android20', name: 'Android 20', form: 'Forma base', image: 'https://images.example/android20.webp', modes: ['dbz_classico'] },
+    { id: 'dr-gero', name: 'Dr. Gero', form: 'Androide 20', image: '', modes: ['dbz_classico'] }
+  ]);
+  assert.equal(resolved.find(character => character.id === 'bills').image, beerusImage);
+  assert.equal(resolved.find(character => character.id === 'dr-gero').image, 'https://images.example/android20.webp');
+});
+
 test('preparação mostra a escolha obrigatória do capitão antes das outras etapas', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
   const captainPosition = html.indexOf('id="captainPicker"');

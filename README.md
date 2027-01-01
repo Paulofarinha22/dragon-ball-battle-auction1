@@ -159,3 +159,10 @@ O Render só recebe a versão nova depois que os arquivos forem enviados ao repo
 ### Persistência e limites
 
 A sessão do navegador fica identificada por token local e a sala é recuperada após atualização da aba enquanto o processo Node.js permanece ativo. As salas e os dados da partida ainda ficam em memória; reinicializações, suspensão/redeploy do serviço ou reinício do Render apagam salas em andamento. Persistência real entre reinicializações exigirá banco de dados.
+
+
+## V11.0.1 — Correção de retratos
+
+- Corrigido o vínculo de imagem do Dr. Gero: a API o identifica como Android 20.
+- Acrescentados aliases para nomes alternativos comuns (Bills/Beerus, Ginyu/Capitão Ginyu, Hercule/Mr. Satan e Muten Roshi/Mestre Kame).
+- Os aliases são usados apenas para identificar a mesma personagem e herdar seu retrato; a separação dos modos e das formas continua preservada.

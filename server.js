@@ -532,6 +532,19 @@ function canonicalCharacterKey(value) {
     .replace(/^majin boo$/, "majin buu")
     .replace(/^boo$/, "buu")
     .replace(/^grande sacerdote$/, "grand priest");
+
+  // A Dragon Ball API identifica o Dr. Gero como Android 20. O catálogo
+  // complementar usa "Dr. Gero"; sem este alias, a imagem oficial não era
+  // associada e o jogador recebia apenas o avatar genérico com as iniciais.
+  if (["dr gero", "android 20 dr gero", "dr gero android 20"].includes(key)) {
+    key = "android 20";
+  }
+  // Outros nomes alternativos frequentes entre a API e o catálogo local.
+  if (key === "bills") key = "beerus";
+  if (key === "ginyu") key = "captain ginyu";
+  if (key === "hercule" || key === "mister satan") key = "mr satan";
+  if (key === "muten roshi" || key === "kame sennin") key = "master roshi";
+
   // Algumas listagens escrevem a forma antes ou depois do nome-base.
   if (["orange piccolo", "piccolo orange", "orange picolo", "picolo orange"].includes(key)) key = "piccolo";
   if (["beast gohan", "gohan beast", "bestial gohan", "gohan bestial"].includes(key)) key = "gohan";
