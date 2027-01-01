@@ -1,4 +1,4 @@
-# Dragon Ball: Battle Auction — versão 11.0
+# Dragon Ball: Battle Auction — versão 11.1.0
 
 Jogo multiplayer de leilão de personagens para navegador. Os jogadores disputam personagens com lances alternados, montam equipes de cinco lutadores e se enfrentam em uma auto-batalha estratégica 5 contra 5. A versão 11 mantém o combate automático estratégico, revisa a separação entre DBZ Clássico, GT e Super e adiciona salas públicas, reconexão por sessão, bots de treinamento, chat e ferramentas de anfitrião.
 
@@ -80,7 +80,7 @@ Com Node.js 18 ou superior, rode:
 npm.cmd test
 ```
 
-Os 25 testes verificam a separação de modos e transformações, as versões de Broly, a escolha do capitão, imagens de contingência, invariantes da simulação 5 × 5, calendário da liga, reconexão de sessão e os principais fluxos de sala da V11. Eles usam o test runner nativo do Node.js e não precisam abrir o servidor.
+A suíte automatizada verifica a separação de modos e transformações, as versões de Broly, a escolha do capitão, imagens de contingência, invariantes da simulação 5 × 5, calendário da liga, reconexão de sessão, chat protegido, atividade AFK, transferência de anfitrião e transição de vitória. Eles usam o test runner nativo do Node.js e não precisam abrir o servidor.
 
 ## Publicação no Render
 
@@ -166,3 +166,13 @@ A sessão do navegador fica identificada por token local e a sala é recuperada 
 - Corrigido o vínculo de imagem do Dr. Gero: a API o identifica como Android 20.
 - Acrescentados aliases para nomes alternativos comuns (Bills/Beerus, Ginyu/Capitão Ginyu, Hercule/Mr. Satan e Muten Roshi/Mestre Kame).
 - Os aliases são usados apenas para identificar a mesma personagem e herdar seu retrato; a separação dos modos e das formas continua preservada.
+
+
+## Versão 11.1.0 — estabilidade e apresentação dos confrontos
+
+- A tela de vitória mostra vencedor, placar e etapa do campeonato por cerca de 2,4 segundos antes do próximo confronto.
+- A transição é controlada pelo servidor, mantendo os participantes sincronizados.
+- Heartbeat de conexão e interação humana são contados separadamente para que a sinalização AFK funcione corretamente.
+- O anfitrião desconectado cede temporariamente a liderança após 8 segundos; ao retornar, recupera a liderança somente se não tiver ocorrido transferência manual.
+- Os testes de chat verificam o texto armazenado e o escape na interface, sem asserções tautológicas.
+- GitHub Actions executa a suíte com Node.js 20 em pushes e pull requests.
