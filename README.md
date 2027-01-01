@@ -80,7 +80,7 @@ Com Node.js 18 ou superior, rode:
 npm.cmd test
 ```
 
-A suíte automatizada verifica a separação de modos e transformações, as versões de Broly, a escolha do capitão, imagens de contingência, invariantes da simulação 5 × 5, calendário da liga, reconexão de sessão, chat protegido, atividade AFK, transferência de anfitrião e transição de vitória. Eles usam o test runner nativo do Node.js e não precisam abrir o servidor.
+A suíte automatizada verifica a separação de modos e transformações, as versões de Broly, a escolha do capitão, imagens de contingência, invariantes da simulação 5 × 5, calendário da liga, reconexão de sessão, chat protegido, atividade AFK, transferência de anfitrião e transição de vitória. A suíte usa o test runner nativo do Node.js e não precisa abrir o servidor.
 
 ## Publicação no Render
 
