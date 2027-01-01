@@ -489,8 +489,12 @@ test('V11 expõe salas públicas, permite sala privada e oferece controles de an
   let chatResponse;
   host.trigger('room:chat', { text: 'Olá <script>alert(1)</script>' }, response => { chatResponse = response; });
   assert.equal(chatResponse.ok, true);
-  const withChat = botAdded.state;
-  assert.ok(withChat.chat.length === 0 || withChat.chat.length >= 0, 'o estado público permanece serializável');
+  const chatRoom = game.rooms.get(created.code);
+  assert.ok(chatRoom, 'a sala criada continua disponível no servidor');
+  assert.equal(chatRoom.chat.length, 1);
+  assert.equal(chatRoom.chat[0].text, 'Olá <script>alert(1)</script>', 'o servidor armazena texto puro, não HTML executável');
+  const clientSource = fs.readFileSync(path.join(__dirname, '..', 'public', 'client.js'), 'utf8');
+  assert.match(clientSource, /escapeHtml\(message\.text/, 'a interface deve escapar o conteúdo antes de renderizar');
 
   let transfer;
   host.trigger('room:host:transfer', { playerId: joined.playerId }, response => { transfer = response; });
@@ -552,4 +556,70 @@ require("node:test")("preparação esgotada completa as escolhas e inicia a bata
   rooms.delete(room.code);
   require("node:assert").strictEqual(room.phase, "battle");
   require("node:assert").ok([...players.values()].every(p => p.strategy && p.captainId));
+});
+
+
+test('heartbeat não renova a atividade humana e o AFK respeita interação real', () => {
+  const player = { id: 'idle-1', isBot: false, online: true, lastActivityAt: 1000, lastHeartbeatAt: 1000 };
+  assert.equal(game.recordPresenceHeartbeat(player, 181001), true);
+  assert.equal(player.lastActivityAt, 1000, 'heartbeat de rede não deve renovar atividade humana');
+  assert.equal(player.lastHeartbeatAt, 181001);
+  assert.equal(game.playerIsIdle(player, 181001), true, 'jogador sem interação por mais de três minutos deve ser sinalizado');
+  assert.equal(game.recordPlayerActivity(player, 182000), true);
+  assert.equal(game.playerIsIdle(player, 182001), false, 'interação humana recente remove o sinal AFK');
+  assert.equal(game.playerIsIdle({ ...player, online: false }, 999999), false);
+  assert.equal(game.playerIsIdle({ ...player, isBot: true }, 999999), false);
+});
+
+test('anfitrião desconectado cede liderança temporariamente e pode recuperá-la', () => {
+  const originalHost = { id: 'host-a', name: 'Host A', isBot: false, online: false };
+  const actingHost = { id: 'host-b', name: 'Host B', isBot: false, online: true };
+  const other = { id: 'host-c', name: 'Host C', isBot: false, online: true };
+  const room = {
+    hostId: originalHost.id,
+    players: new Map([[originalHost.id, originalHost], [actingHost.id, actingHost], [other.id, other]]),
+    log: []
+  };
+  assert.equal(game.handoffDisconnectedHost(room, originalHost), true);
+  assert.equal(room.hostId, actingHost.id);
+  assert.deepEqual(room.hostHandoff, { originalHostId: originalHost.id, actingHostId: actingHost.id });
+  originalHost.online = true;
+  assert.equal(game.restoreHostAfterReconnect(room, originalHost), true);
+  assert.equal(room.hostId, originalHost.id);
+  assert.equal(room.hostHandoff, null);
+});
+
+test('liderança temporária muda de mãos se o anfitrião substituto também desconectar', () => {
+  const originalHost = { id: 'host-a', name: 'Host A', isBot: false, online: false };
+  const actingHost = { id: 'host-b', name: 'Host B', isBot: false, online: false };
+  const nextHost = { id: 'host-c', name: 'Host C', isBot: false, online: true };
+  const room = {
+    hostId: actingHost.id,
+    hostHandoff: { originalHostId: originalHost.id, actingHostId: actingHost.id },
+    players: new Map([[originalHost.id, originalHost], [actingHost.id, actingHost], [nextHost.id, nextHost]]),
+    log: []
+  };
+  assert.equal(game.handoffDisconnectedHost(room, actingHost), true);
+  assert.equal(room.hostId, nextHost.id);
+  assert.deepEqual(room.hostHandoff, { originalHostId: originalHost.id, actingHostId: nextHost.id });
+});
+
+test('transferência manual impede que o antigo anfitrião retome a liderança automaticamente', () => {
+  const originalHost = { id: 'host-a', name: 'Host A', isBot: false, online: true };
+  const room = { hostId: 'host-c', hostHandoff: null, log: [] };
+  assert.equal(game.restoreHostAfterReconnect(room, originalHost), false);
+  assert.equal(room.hostId, 'host-c');
+});
+
+test('animação de vitória mostra o resultado antes do próximo confronto', () => {
+  assert.equal(game.VICTORY_ANIMATION_MS, 2400);
+  assert.equal(game.BETWEEN_CONFRONTS_MS, game.VICTORY_ANIMATION_MS + 450);
+  assert.equal(game.HOST_HANDOFF_DELAY_MS, 8000);
+  const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+  const client = fs.readFileSync(path.join(__dirname, '..', 'public', 'client.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'style.css'), 'utf8');
+  assert.match(html, /id="battleVictoryOverlay"/);
+  assert.match(client, /battleVictoryOverlay/);
+  assert.match(client, /classList\.add\("is-showing"\)/);
+  assert.match(css, /@keyframes victoryOverlayIn/);
 });
