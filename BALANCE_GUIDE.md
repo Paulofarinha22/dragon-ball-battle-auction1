@@ -1,4 +1,4 @@
-# Guia de balanceamento — Dragon Ball: Battle Auction 8.0
+# Guia de balanceamento — Dragon Ball: Battle Auction 11.1.0
 
 ## Objetivo
 
@@ -30,7 +30,7 @@ O dano de um ataque parte de:
 
 A defesa do alvo reduz o dano, com modificadores adicionais para classes, estratégia, sinergias, características e golpes críticos. O bônus de dano da sinergia funciona como acréscimo percentual ao multiplicador (1 + bônus), não como fator isolado. Um crítico multiplica o dano final por 1,48. A chance de crítico depende principalmente da Técnica, do papel Ataque e da estratégia escolhida, com limites internos para evitar extremos.
 
-A luta tem até cinco rodadas e pode ser reproduzida em até cerca de quatro segundos por confronto; quando todos os navegadores terminam antes, a liga avança imediatamente. A velocidade define a ordem de ação entre os personagens vivos; um lutador nocauteado perde as ações seguintes. A seleção de alvo tende a pressionar adversários já feridos; as estratégias Ofensiva e Tudo ou nada dão ainda mais prioridade a esses alvos para tentar finalizar nocautes. O vencedor é calculado pela proporção de HP restante da equipe; uma diferença inferior a 1,2 ponto percentual pode resultar em empate.
+A simulação continua até uma equipe ficar sem sobreviventes, com limite técnico de 45 rodadas. O desgaste progressivo da arena começa na oitava rodada para impedir impasses de regeneração e esquiva; em uma situação excepcional que alcance o limite, um golpe decisivo elimina a equipe com menor HP coletivo. Empate ocorre apenas quando as duas equipes são eliminadas simultaneamente. A velocidade define a ordem de ação entre os personagens vivos; um lutador nocauteado perde as ações seguintes. A seleção de alvo tende a pressionar adversários já feridos; as estratégias Ofensiva e Tudo ou nada dão ainda mais prioridade a esses alvos para tentar finalizar nocautes.
 
 ## Papéis táticos
 

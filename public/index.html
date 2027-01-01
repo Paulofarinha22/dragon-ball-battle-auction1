@@ -159,6 +159,16 @@
               <p id="leagueStandingsNote" class="league-standings-note">Os dois primeiros colocados avançam para a final.</p>
             </section>
             <div id="battleArena" class="battle-arena">
+              <div id="battleVictoryOverlay" class="battle-victory-overlay hidden" data-winner="draw" role="status" aria-live="polite">
+                <div class="victory-energy-ring"></div>
+                <div class="battle-victory-content">
+                  <span id="battleVictoryStage" class="battle-victory-stage">CONFRONTO CONCLUÍDO</span>
+                  <strong id="battleVictoryLabel" class="battle-victory-label">VITÓRIA</strong>
+                  <h3 id="battleVictoryName" class="battle-victory-name">EQUIPE VENCEDORA</h3>
+                  <p id="battleVictoryScore" class="battle-victory-score">ELIMINAÇÕES 0 × 0</p>
+                  <small id="battleVictoryNext" class="battle-victory-next">PRÓXIMO CONFRONTO EM INSTANTES</small>
+                </div>
+              </div>
               <div class="arena-scoreline">
                 <div class="arena-team-label team-a"><span class="arena-color-dot"></span><strong id="battleArenaLeftName">Equipe A</strong></div>
                 <div class="arena-clock" id="battleArenaClock">PREPARAÇÃO</div>
@@ -219,7 +229,7 @@
       </section>
     </section>
   </main>
-  <footer>PROTÓTIPO FAN-MADE NÃO OFICIAL · VERSÃO 11.0.1 · NAVEGADOR DESKTOP E MOBILE</footer>
+  <footer>PROTÓTIPO FAN-MADE NÃO OFICIAL · VERSÃO 11.1.0 · NAVEGADOR DESKTOP E MOBILE</footer>
   <script src="/socket.io/socket.io.js"></script>
   <script src="client.js"></script>
   <script src="sounds.js"></script>

@@ -742,3 +742,44 @@ body::after{height:clamp(70px,17vh,160px);background:#cf8a55;opacity:.6;clip-pat
 .fx-float.heal{color:#15803d}
 @keyframes fx-rise{from{transform:translate(-50%,0)}to{transform:translate(-50%,-30px);opacity:0}}
 .spectator .auction-actions,.spectator .chat-form,.spectator #rematchBtn{display:none}
+
+
+/* V11.1 — intervalo visual de vitória entre confrontos */
+.battle-arena{position:relative}
+.battle-victory-overlay{
+  position:absolute;inset:0;z-index:8;display:grid;place-items:center;overflow:hidden;
+  border-radius:14px;padding:22px;text-align:center;pointer-events:none;
+  background:radial-gradient(ellipse at center,rgba(18,39,68,.94),rgba(5,13,25,.96) 72%);
+  backdrop-filter:blur(7px);opacity:0;
+}
+.battle-victory-overlay.is-showing{animation:victoryOverlayIn .34s cubic-bezier(.2,.85,.25,1) both}
+.battle-victory-overlay[data-winner="left"]{background:radial-gradient(ellipse at center,rgba(24,83,139,.94),rgba(5,13,25,.97) 76%)}
+.battle-victory-overlay[data-winner="right"]{background:radial-gradient(ellipse at center,rgba(139,47,45,.92),rgba(20,8,19,.97) 76%)}
+.battle-victory-overlay[data-winner="draw"]{background:radial-gradient(ellipse at center,rgba(135,91,25,.93),rgba(19,13,22,.97) 76%)}
+.victory-energy-ring{
+  position:absolute;width:min(62vw,370px);aspect-ratio:1;border:2px solid rgba(255,205,112,.65);
+  border-radius:50%;box-shadow:0 0 22px rgba(255,181,68,.38),inset 0 0 24px rgba(255,181,68,.18);
+  animation:victoryRingPulse 1.2s ease-in-out infinite alternate;
+}
+.battle-victory-content{position:relative;z-index:1;display:grid;justify-items:center;gap:9px;max-width:90%;text-shadow:0 3px 16px rgba(0,0,0,.62)}
+.battle-victory-stage{font:700 9px Orbitron;letter-spacing:2px;color:#c8d8ed}
+.battle-victory-label{font:800 clamp(24px,5vw,42px) Orbitron;letter-spacing:2px;color:#ffd16e;text-shadow:0 0 24px rgba(255,179,55,.48)}
+.battle-victory-name{margin:0;color:#fff;font:800 clamp(20px,4vw,32px) Orbitron;overflow-wrap:anywhere}
+.battle-victory-score{margin:0;color:#f4f7fc;font:700 10px Orbitron;letter-spacing:.4px}
+.battle-victory-next{margin-top:8px;color:#c8d8ed;font:600 8px Orbitron;letter-spacing:1.2px;animation:victoryNextPulse .9s ease-in-out infinite alternate}
+.battle-victory-overlay[data-winner="left"] .battle-victory-label{color:#93d0ff;text-shadow:0 0 24px rgba(73,168,255,.55)}
+.battle-victory-overlay[data-winner="right"] .battle-victory-label{color:#ffaaa4;text-shadow:0 0 24px rgba(251,113,133,.5)}
+@keyframes victoryOverlayIn{0%{opacity:0;transform:scale(.96)}100%{opacity:1;transform:scale(1)}}
+@keyframes victoryRingPulse{from{transform:scale(.82) rotate(-10deg);opacity:.45}to{transform:scale(1.08) rotate(10deg);opacity:.95}}
+@keyframes victoryNextPulse{from{opacity:.58}to{opacity:1}}
+@media(max-width:560px){
+  .battle-victory-overlay{padding:14px}
+  .victory-energy-ring{width:min(78vw,260px)}
+  .battle-victory-content{gap:7px}
+  .battle-victory-stage,.battle-victory-next{font-size:7px}
+  .battle-victory-score{font-size:8px}
+}
+@media(prefers-reduced-motion:reduce){
+  .battle-victory-overlay.is-showing,.victory-energy-ring,.battle-victory-next{animation:none!important}
+  .battle-victory-overlay.is-showing{opacity:1}
+}

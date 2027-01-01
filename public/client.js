@@ -11,6 +11,7 @@ let activeArena = null;
 let arenaTimer = null;
 let selectedTeamIndex = null;
 let battleSpeed = 1;
+let lastActivitySentAt = 0;
 
 const $ = id => document.getElementById(id);
 const entry = $("entry"), game = $("game");
@@ -219,6 +220,18 @@ socket.on("room:removed", data => {
 setInterval(() => {
   if (currentRoom && socket.connected) socket.emit("presence:heartbeat");
 }, 30000);
+
+function reportHumanActivity() {
+  if (!currentRoom || !socket.connected) return;
+  const now = Date.now();
+  if (now - lastActivitySentAt < 4000) return;
+  lastActivitySentAt = now;
+  socket.emit("presence:activity");
+}
+
+["pointerdown", "keydown", "touchstart", "input"].forEach(eventName => {
+  document.addEventListener(eventName, reportHumanActivity, { passive: true });
+});
 
 $("copyCodeBtn").addEventListener("click", async () => {
   try {
@@ -818,6 +831,8 @@ function scheduleArenaStep() {
 
 function startArenaAnimation(data) {
   stopArenaAnimation();
+  $("battleVictoryOverlay")?.classList.add("hidden");
+  $("battleVictoryOverlay")?.classList.remove("is-showing");
   activeArena = { data, index: 0 };
   $("battleArenaLeftName").textContent = data.left.name;
   $("battleArenaRightName").textContent = data.right.name;
@@ -858,6 +873,26 @@ function finishArenaAnimation(event) {
   if (event.finalTeamB) event.finalTeamB.forEach(fighter => updateBattleFighterHp(1, fighter.id, fighter.hp, fighter.maxHp, fighter.hp <= 0 ? "NOCAUTE" : "FIM"));
   activeArena = null;
   const winnerName = event.winnerId === event.left.id ? event.left.name : (event.winnerId === event.right.id ? event.right.name : "Empate");
+  const victoryOverlay = $("battleVictoryOverlay");
+  if (victoryOverlay) {
+    const winnerSide = event.winnerId === event.left.id ? "left" : event.winnerId === event.right.id ? "right" : "draw";
+    victoryOverlay.dataset.winner = winnerSide;
+    $("battleVictoryStage").textContent = event.stage === "final"
+      ? "GRANDE FINAL"
+      : event.stage === "liga" ? `RODADA ${event.roundNumber} · CONFRONTO` : "DUELO 1×1";
+    $("battleVictoryLabel").textContent = winnerName === "Empate"
+      ? "EMPATE"
+      : event.stage === "final" ? "CAMPEÃO DA FINAL" : "VITÓRIA";
+    $("battleVictoryName").textContent = winnerName === "Empate" ? "AMBAS AS EQUIPES" : winnerName.toUpperCase();
+    $("battleVictoryScore").textContent = event.score || "CONFRONTO CONCLUÍDO";
+    $("battleVictoryNext").textContent = event.stage === "final"
+      ? "O campeonato será encerrado em instantes."
+      : "PRÓXIMO CONFRONTO EM INSTANTES";
+    victoryOverlay.classList.remove("hidden");
+    victoryOverlay.classList.remove("is-showing");
+    void victoryOverlay.offsetWidth;
+    victoryOverlay.classList.add("is-showing");
+  }
   $("battleArena").classList.remove("arena-active");
   $("battleArenaClock").textContent = "FINAL";
   $("battleArenaStatus").textContent = winnerName === "Empate" ? "CONFRONTO EMPATADO" : `VITÓRIA DE ${winnerName.toUpperCase()}`;
