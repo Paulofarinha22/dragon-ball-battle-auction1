@@ -3,6 +3,7 @@ const SESSION_TOKEN_KEY = "battleAuctionSessionToken";
 const ROOM_CODE_KEY = "battleAuctionRoomCode";
 let sessionToken = getOrCreateSessionToken();
 let myId = null;
+let strategyDeadline = 0;
 let currentRoom = null;
 let isHost = false;
 let timerInterval = null;
@@ -197,7 +198,7 @@ function renderChat(messages = []) {
     return;
   }
   container.innerHTML = messages.slice(-30).map(message => `
-    <div class="chat-message"><div><strong>${escapeHtml(message.name || "Jogador")}</strong>${message.isHost ? '<span class="chat-host-tag">HOST</span>' : ""}<small>${new Date(message.timestamp || Date.now()).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</small></div><p>${escapeHtml(message.text || "")}</p></div>`).join("");
+    <div class="chat-message${message.playerId === myId ? " mine" : ""}"><div><strong>${escapeHtml(message.name || "Jogador")}</strong>${message.isHost ? '<span class="chat-host-tag">HOST</span>' : ""}<small>${new Date(message.timestamp || Date.now()).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</small></div><p>${escapeHtml(message.text || "")}</p></div>`).join("");
   container.scrollTop = container.scrollHeight;
 }
 
@@ -207,6 +208,7 @@ socket.on("room:chat", message => {
   currentRoom.chat.push(message);
   currentRoom.chat = currentRoom.chat.slice(-30);
   renderChat(currentRoom.chat);
+  $("chatMessages")?.lastElementChild?.classList.add("pop");
 });
 
 socket.on("room:removed", data => {
@@ -529,6 +531,7 @@ function renderAuction(state) {
 }
 
 function renderStrategy(state) {
+  if (state.strategyMsLeft != null) strategyDeadline = Date.now() + state.strategyMsLeft;
   const me = state.players.find(player => player.id === myId);
   const choices = state.strategyChoices || {};
   const selected = me?.strategy || "";
@@ -867,3 +870,9 @@ function escapeHtml(value) {
 function escapeAttribute(value) {
   return escapeHtml(value).replace(/`/g, "&#96;");
 }
+
+setInterval(() => {
+  if (!strategyDeadline) return;
+  const seconds = Math.max(0, Math.ceil((strategyDeadline - Date.now()) / 1000));
+  $("prepTimer").textContent = `A batalha começa sozinha em ${seconds} s`;
+}, 250);

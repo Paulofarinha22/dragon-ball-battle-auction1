@@ -695,3 +695,25 @@ input:focus,.room-mode-select:focus{border-color:#287ac0;box-shadow:0 0 0 3px rg
 /* Informações do guerreiro no leilão */
 .character-info .ability-box p{margin:8px 0 0;font-size:12px;line-height:1.4}
 .character-info .ability-box p.has-synergy{color:var(--orange);font-weight:700}
+
+.prep-timer{margin:8px 0;font:800 15px Orbitron,sans-serif;color:#c2410c}
+
+/* Chat em estilo mangá: balões, tinta grossa e energia */
+.chat-panel{border:3px solid #10213f;box-shadow:5px 5px 0 #10213f}
+.chat-panel .section-head{padding:10px 12px;border:3px solid #10213f;border-radius:10px;background:repeating-linear-gradient(115deg,#ff8a00 0 18px,#ff9d1f 18px 24px)}
+.chat-panel .section-head h3{color:#10213f;font-size:14px}
+.chat-panel .section-head h3::before{content:"話 ";font-size:18px}
+.chat-panel .chat-messages{display:flex;flex-direction:column;gap:12px;max-height:300px;padding:12px;border:3px solid #10213f;border-radius:10px;background:repeating-conic-gradient(from 0deg at 50% 110%,#cfe8ff 0 4deg,#e8f5ff 4deg 9deg)}
+.chat-panel .chat-message{position:relative;align-self:flex-start;max-width:88%;flex:none;border:2px solid #10213f;border-radius:16px;background:#fff;box-shadow:2px 3px 0 #10213f33}
+.chat-panel .chat-message::after{content:"";position:absolute;left:14px;bottom:-7px;width:10px;height:10px;background:inherit;border:solid #10213f;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.chat-panel .chat-message.mine{align-self:flex-end;background:#ffd25a}
+.chat-panel .chat-message.mine::after{left:auto;right:14px}
+.chat-panel .chat-message strong{color:#1746a2;font-size:11px}
+.chat-panel .chat-message p{color:#10213f;font-size:13px;font-weight:600}
+.chat-panel .chat-message small{color:#10213f}
+.chat-panel .chat-form input{border:3px solid #10213f;border-radius:999px;background:#fff;color:#10213f}
+.chat-panel .chat-form button{border:3px solid #10213f;border-radius:999px;color:#10213f;font-weight:800;background:radial-gradient(circle,#fff 15%,#8fe3ff 50%,#2196f3)}
+.chat-panel .chat-form button:hover,.chat-panel .chat-form button:focus-visible{box-shadow:0 0 14px 4px #38bdf8}
+.chat-panel .chat-message.pop{animation:chat-pop .25s ease-out}
+@keyframes chat-pop{from{transform:scale(.7);opacity:0}}
+@media(prefers-reduced-motion:reduce){.chat-panel .chat-message.pop{animation:none}}

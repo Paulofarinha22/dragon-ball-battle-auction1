@@ -540,3 +540,16 @@ require("node:test")("o leilão mostra só a sinergia nova para cada jogador", (
   require("node:assert").ok(preview.newSynergies.a.includes("Rivalidade Saiyajin"));
   require("node:assert").deepStrictEqual(preview.newSynergies.b, []);
 });
+
+require("node:test")("preparação esgotada completa as escolhas e inicia a batalha", () => {
+  const { finishPreparation, rooms, makeStats } = require("../server");
+  const team = prefix => [1, 2, 3, 4, 5].map(n => ({ id: prefix + n, name: prefix + n, form: "", stats: makeStats(prefix + n, prefix + n, "", "", "1000") }));
+  const players = new Map(["a", "b"].map(id => [id, { id, name: id, team: team(id), credits: 0 }]));
+  const room = { code: "TESTE1", mode: "dbz_classico", phase: "strategy", strategyEndsAt: Date.now(), players, log: [], auctionOrder: [] };
+  rooms.set(room.code, room);
+  finishPreparation(room);
+  clearTimeout(room.battleTimer);
+  rooms.delete(room.code);
+  require("node:assert").strictEqual(room.phase, "battle");
+  require("node:assert").ok([...players.values()].every(p => p.strategy && p.captainId));
+});

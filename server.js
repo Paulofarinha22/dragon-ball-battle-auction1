@@ -14,7 +14,8 @@ app.use(express.static(path.join(__dirname, "public")));
 const PORT = process.env.PORT || 3000;
 const STARTING_CREDITS = 100;
 const TEAM_SIZE = 5;
-const AUCTION_SECONDS = 15;
+const AUCTION_SECONDS = 10;
+const PREPARATION_SECONDS = 60;
 const SUDDEN_DEATH_SECONDS = 3;
 const BATTLE_TURN_DELAY_MS = 900; // pausa mais longa para acompanhar a queda do HP a cada ação
 const BETWEEN_CONFRONTS_MS = 250; // intervalo curto antes do próximo duelo da liga
@@ -817,11 +818,52 @@ function auctionPreview(character, players) {
   };
 }
 
+function startBattle(room) {
+  clearTimeout(room.prepTimer);
+  const battle = buildBattle(room);
+  room.battle = {
+    events: battle.events,
+    results: battle.results,
+    format: battle.format,
+    leagueRounds: battle.leagueRounds || 0,
+    liveStandings: battle.initialStandings || [],
+    index: 0,
+    completed: 0,
+    currentEvent: null,
+    currentStartedAt: null,
+    readyPlayers: new Set(),
+    readyGraceTimer: null,
+    roundFinished: false
+  };
+  room.result = null;
+  room.phase = "battle";
+  log(room, battle.format === "liga"
+    ? `A liga começou! ${room.players.size} participantes, até ${battle.leagueRounds} rodadas classificatórias e uma final.`
+    : "O duelo 1×1 começou! Os esquadrões irão se enfrentar na arena.");
+  broadcast(room);
+  room.battleTimer = setTimeout(() => playBattle(room), 900);
+}
+
+// Tempo esgotado: completa o que faltou e começa a luta, mesmo com jogador ausente.
+function finishPreparation(room) {
+  if (rooms.get(room.code) !== room || room.phase !== "strategy" || room.players.size < 2) return;
+  for (const player of room.players.values()) {
+    player.strategy ||= "equilibrado";
+    if (!player.team.some(character => String(character.id) === String(player.captainId))) {
+      const strongest = [...player.team].sort((x, y) => Number(y.stats?.media || 0) - Number(x.stats?.media || 0))[0];
+      player.captainId = strongest?.id || null;
+    }
+  }
+  log(room, "Tempo de preparação esgotado: as escolhas que faltavam foram feitas automaticamente.");
+  startBattle(room);
+}
+
 function publicRoom(room) {
   return {
     code: room.code,
     hostId: room.hostId,
     phase: room.phase,
+    strategyMsLeft: room.phase === "strategy" ? Math.max(0, room.strategyEndsAt - Date.now()) : null,
     mode: room.mode,
     modeLabel: ROOM_MODES[room.mode]?.label || ROOM_MODES.dbz_classico.label,
     modeDescription: ROOM_MODES[room.mode]?.description || ROOM_MODES.dbz_classico.description,
@@ -973,6 +1015,8 @@ function startNextAuction(room) {
     room.auction = null;
     room.phase = "strategy";
     configureBotsForStrategy(room);
+    room.strategyEndsAt = Date.now() + PREPARATION_SECONDS * 1000;
+    room.prepTimer = setTimeout(() => finishPreparation(room), PREPARATION_SECONDS * 1000);
     log(room, "Todos os esquadrões estão completos! Cada jogador pode escolher sua estratégia.");
     broadcast(room);
     return;
@@ -2168,29 +2212,8 @@ io.on("connection", socket => {
     if (missingStrategy) return cb?.({ ok: false, error: `Aguardando ${missingStrategy.name} escolher uma estratégia.` });
     const missingCaptain = [...room.players.values()].find(player => !player.captainId || !player.team.some(character => String(character.id) === String(player.captainId)));
     if (missingCaptain) return cb?.({ ok: false, error: `Aguardando ${missingCaptain.name} escolher o capitão do esquadrão.` });
-    const battle = buildBattle(room);
-    room.battle = {
-      events: battle.events,
-      results: battle.results,
-      format: battle.format,
-      leagueRounds: battle.leagueRounds || 0,
-      liveStandings: battle.initialStandings || [],
-      index: 0,
-      completed: 0,
-      currentEvent: null,
-      currentStartedAt: null,
-      readyPlayers: new Set(),
-      readyGraceTimer: null,
-      roundFinished: false
-    };
-    room.result = null;
-    room.phase = "battle";
-    log(room, battle.format === "liga"
-      ? `A liga começou! ${room.players.size} participantes, até ${battle.leagueRounds} rodadas classificatórias e uma final.`
-      : "O duelo 1×1 começou! Os esquadrões irão se enfrentar na arena.");
-    broadcast(room);
+    startBattle(room);
     cb?.({ ok: true });
-    room.battleTimer = setTimeout(() => playBattle(room), 900);
   });
 
   socket.on("disconnect", () => {
@@ -2306,6 +2329,8 @@ module.exports = {
   areAllBattlePlayersReady,
   teamSynergyFor,
   auctionPreview,
+  finishPreparation,
+  rooms,
   signatureMoveFor,
   combatTraitFor,
   makeStats,
