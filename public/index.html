@@ -17,6 +17,12 @@
     <div class="online"><span class="dot"></span> MULTIPLAYER ONLINE</div>
   </header>
 
+  <section id="restoreScreen" class="restore-screen hidden" role="status" aria-live="polite">
+    <div class="restore-spinner"></div>
+    <strong>RECONECTANDO À SUA SALA</strong>
+    <p>Estamos recuperando seu jogador e o estado da partida. Não feche esta página.</p>
+  </section>
+
   <main>
     <section id="entry" class="entry-screen">
       <div class="hero">
@@ -37,9 +43,15 @@
         </select>
         <p id="roomModeDescription" class="room-mode-description">Saiyajins, Freeza, Androides, Cell e Majin Boo.</p>
         <small class="room-mode-help">Ao entrar em uma sala existente, vale o modo escolhido pelo anfitrião.</small>
+        <label class="public-room-toggle"><input id="isPublicRoom" type="checkbox" checked> Exibir minha sala na lista pública</label>
+        <div id="restoreNotice" class="restore-notice hidden" role="status">Reconectando à sua sala anterior…</div>
         <button id="createBtn" class="primary">CRIAR SALA <span>↗</span></button>
         <div class="or"><span>OU ENTRE EM UMA SALA</span></div>
         <div class="join-row"><input id="roomCode" maxlength="6" placeholder="CÓDIGO"><button id="joinBtn" class="secondary">ENTRAR</button></div>
+        <div class="public-rooms-box">
+          <div class="public-rooms-heading"><strong>SALAS PÚBLICAS</strong><button id="refreshRoomsBtn" class="text-button" type="button">ATUALIZAR</button></div>
+          <div id="publicRoomsList" class="public-rooms-list"><p class="muted">Carregando salas disponíveis...</p></div>
+        </div>
         <p id="entryError" class="error"></p>
       </div>
     </section>
@@ -59,6 +71,10 @@
             <p class="muted">Compartilhe o código da sala. Quando houver pelo menos dois jogadores, o anfitrião poderá iniciar o leilão.</p>
             <div class="room-mode-banner"><span>MODO SELECIONADO</span><strong id="roomModeTitle">DRAGON BALL Z CLÁSSICO</strong><small id="roomModeInfo">Saiyajins, Freeza, Androides, Cell e Majin Boo.</small></div>
             <div id="playerList" class="player-list"></div>
+            <div class="lobby-actions">
+              <button id="backToMenuBtn" class="secondary">← VOLTAR AO MENU</button>
+              <button id="addBotBtn" class="secondary hidden">+ ADICIONAR IA</button>
+            </div>
             <button id="startAuctionBtn" class="primary wide hidden">INICIAR LEILÃO <span>→</span></button>
             <div id="waitingHost" class="waiting hidden">Aguardando o anfitrião iniciar o leilão...</div>
           </div>
@@ -95,7 +111,7 @@
                 <button id="passBtn" class="pass-button">PASSAR PERSONAGEM</button>
               </div>
             </div>
-            <p id="passStatus" class="pass-status">Cada jogador pode passar até 3 personagens por partida.</p>
+            <p id="passStatus" class="pass-status">Os passes são ilimitados; todos os jogadores ainda com vagas precisam concordar.</p>
             <p id="bidMessage" class="error"></p>
           </div>
 
@@ -174,8 +190,16 @@
             <div class="section-head"><h3>JOGADORES</h3><span class="live-tag">AO VIVO</span></div>
             <div id="sidePlayers" class="side-players"></div>
           </div>
+          <div class="panel chat-panel">
+            <div class="section-head"><h3>CHAT DA SALA</h3><span class="live-tag">AO VIVO</span></div>
+            <div id="chatMessages" class="chat-messages"><p class="muted">As mensagens da sala aparecerão aqui.</p></div>
+            <form id="chatForm" class="chat-form">
+              <input id="chatInput" maxlength="240" placeholder="Escreva uma mensagem..." autocomplete="off">
+              <button class="secondary" type="submit">ENVIAR</button>
+            </form>
+          </div>
           <div class="panel log-panel"><div class="section-head"><h3>RADAR DA ARENA</h3></div><div id="activityLog" class="activity-log"><p>Conecte-se para começar...</p></div></div>
-          <div class="panel rules"><h3>REGRAS RÁPIDAS</h3><p>• Cada jogador começa com 100 créditos.</p><p>• Escolha lances de 1, 5 ou 10 créditos.</p><p>• Depois de dar um lance, aguarde outro jogador antes de cobrir novamente.</p><p>• Cada equipe pode ter até 5 personagens.</p><p>• Cada jogador tem 3 passes; o personagem só é pulado se todos os jogadores elegíveis concordarem.</p><p>• Após o leilão, cada jogador escolhe uma estratégia e um capitão para sua equipe.</p><p>• O capitão recebe 8% de HP adicional e concede +4% de ataque e defesa enquanto estiver vivo.</p><p>• As batalhas são auto-batalhas 5 × 5 por turnos; só terminam quando todos os personagens de uma equipe chegam a 0 HP.</p><p>• Papéis, formações, habilidades e sinergias influenciam o combate. Assista em 1× detalhada ou 2×.</p><p>• Com 3 ou mais jogadores, há até 5 rodadas de liga (3 pontos por vitória, 1 por empate) e uma final entre os dois melhores. São no máximo 6 rodadas de campeonato.</p></div>
+          <div class="panel rules"><h3>REGRAS RÁPIDAS</h3><p>• Cada jogador começa com 100 créditos.</p><p>• Escolha lances de 1, 5 ou 10 créditos.</p><p>• Depois de dar um lance, aguarde outro jogador antes de cobrir novamente.</p><p>• Cada equipe pode ter até 5 personagens.</p><p>• Não há limite de passes; o personagem só é pulado se todos os jogadores elegíveis concordarem.</p><p>• Após o leilão, cada jogador escolhe uma estratégia e um capitão para sua equipe.</p><p>• O capitão recebe 8% de HP adicional e concede +4% de ataque e defesa enquanto estiver vivo.</p><p>• As batalhas são auto-batalhas 5 × 5 por turnos; só terminam quando todos os personagens de uma equipe chegam a 0 HP.</p><p>• Papéis, formações, habilidades e sinergias influenciam o combate. Assista em 1× detalhada ou 2×.</p><p>• Com 3 ou mais jogadores, há até 5 rodadas de liga (3 pontos por vitória, 1 por empate) e uma final entre os dois melhores. São no máximo 6 rodadas de campeonato.</p></div>
         </aside>
       </div>
 
@@ -190,7 +214,7 @@
       </section>
     </section>
   </main>
-  <footer>PROTÓTIPO FAN-MADE NÃO OFICIAL · VERSÃO 10.0 · NAVEGADOR DESKTOP E MOBILE</footer>
+  <footer>PROTÓTIPO FAN-MADE NÃO OFICIAL · VERSÃO 11.0 · NAVEGADOR DESKTOP E MOBILE</footer>
   <script src="/socket.io/socket.io.js"></script>
   <script src="client.js"></script>
 </body>

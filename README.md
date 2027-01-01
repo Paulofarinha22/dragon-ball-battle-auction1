@@ -1,6 +1,6 @@
-# Dragon Ball: Battle Auction — versão 8.0
+# Dragon Ball: Battle Auction — versão 11.0
 
-Jogo multiplayer de leilão de personagens para navegador. Os jogadores disputam personagens com lances alternados, montam equipes de cinco lutadores e se enfrentam em uma auto-batalha estratégica 5 contra 5. A versão 8 reconstrói o combate, revisa a separação entre DBZ Clássico, GT e Super e reforça a legibilidade do tema claro.
+Jogo multiplayer de leilão de personagens para navegador. Os jogadores disputam personagens com lances alternados, montam equipes de cinco lutadores e se enfrentam em uma auto-batalha estratégica 5 contra 5. A versão 11 mantém o combate automático estratégico, revisa a separação entre DBZ Clássico, GT e Super e adiciona salas públicas, reconexão por sessão, bots de treinamento, chat e ferramentas de anfitrião.
 
 ## Requisitos
 
@@ -47,7 +47,7 @@ O servidor tenta obter personagens e transformações da Dragon Ball API e compl
 - Os lances podem aumentar 1, 5 ou 10 créditos.
 - Depois de dar um lance, o jogador precisa aguardar outro participante dar um lance antes de cobrir novamente.
 - O primeiro lance de cada personagem começa em 1 crédito.
-- Cada participante tem até três passes. Um personagem só é pulado quando todos os jogadores elegíveis concordam.
+- Os passes são ilimitados. Um personagem só é pulado quando todos os jogadores elegíveis conectados concordam.
 - Se necessário, o sistema acrescenta novas rodadas para completar todas as equipes.
 - Depois do leilão, cada jogador escolhe uma estratégia e pode trocar manualmente os papéis dos cinco integrantes.
 
@@ -66,7 +66,7 @@ O combate não depende mais de esferas que se chocam. Cada lutador tem retrato, 
 - **Estratégias:** Equilibrada, Ofensiva, Defensiva e Tudo ou nada alteram atributos e comportamento.
 - **Resultado:** nocautes e proporção de HP restante definem o vencedor. Em caso de diferença mínima, o confronto pode terminar empatado.
 
-Cada confronto tem até cinco rodadas e oferece velocidade 1× ou 2×. O servidor aguarda a reprodução terminar nos navegadores conectados para avançar a liga; há um limite de segurança para impedir que uma sessão sem resposta trave a partida. O histórico mostra golpes, cura, esquiva, crítico, dano e nocaute. Em salas com mais de dois jogadores, a liga tem até cinco rodadas classificatórias e termina com uma final entre os dois primeiros: vitória vale 3 pontos, empate 1 e derrota 0.
+O combate continua até todos os personagens de uma equipe chegarem a 0 HP, com desgaste progressivo para evitar impasses, e oferece velocidade 1× ou 2×. O servidor sincroniza os navegadores conectados e aplica uma tolerância curta para que uma aba atrasada não segure toda a sala. O histórico mostra golpes, cura, esquiva, crítico, dano e nocaute. Em salas com mais de dois jogadores, a liga tem até cinco rodadas classificatórias e termina com uma final entre os dois primeiros: vitória vale 3 pontos, empate 1 e derrota 0.
 
 ## Tema e dispositivos
 
@@ -80,7 +80,7 @@ Com Node.js 18 ou superior, rode:
 npm.cmd test
 ```
 
-Os 16 testes verificam a separação de modos e transformações, as versões de Broly, a escolha do capitão, as imagens de contingência e invariantes da simulação 5 × 5. Eles usam o test runner nativo do Node.js e não precisam abrir o servidor.
+Os 25 testes verificam a separação de modos e transformações, as versões de Broly, a escolha do capitão, imagens de contingência, invariantes da simulação 5 × 5, calendário da liga, reconexão de sessão e os principais fluxos de sala da V11. Eles usam o test runner nativo do Node.js e não precisam abrir o servidor.
 
 ## Publicação no Render
 
@@ -139,3 +139,23 @@ O Render só recebe a versão nova depois que os arquivos forem enviados ao repo
 - A sala avança assim que todos os navegadores terminam a animação; se um navegador ficar atrasado, há uma tolerância curta de 2,2 s após o primeiro jogador concluir, evitando esperas longas.
 - O watchdog foi reduzido para encerrar animações travadas com uma margem de segurança de 5 s após a duração prevista.
 - A velocidade dos golpes e a descida gradual do HP foram preservadas.
+
+
+## Versão 11.0
+
+- Salas públicas no menu, com atualização da lista e entrada direta por botão.
+- Salas privadas opcionais, usando código de convite.
+- Reconexão por sessão: atualizar a aba recupera a sala e o jogador durante a vida do processo do servidor.
+- Vaga desconectada reservada por até cinco minutos, permitindo recarregar a página ou recuperar conexão.
+- Botão para voltar ao menu durante a organização da sala.
+- Adição de adversários IA pelo anfitrião para treino; bots participam do leilão, montam equipe e escolhem capitão/estratégia.
+- Chat da sala com limite de 240 caracteres e renderização protegida contra HTML.
+- Ferramentas do anfitrião: transferir liderança e remover participantes durante a organização.
+- Passes ilimitados no leilão; pular personagem continua exigindo votação unânime dos jogadores elegíveis.
+- Retrato de contingência sempre visível enquanto imagens remotas carregam; ao falhar, tenta imagem alternativa gerada pelo catálogo. A imagem do mesmo personagem não é recarregada a cada atualização de lance.
+- Heartbeat de presença e indicação de jogador possivelmente inativo; a V11 sinaliza inatividade, mas não expulsa automaticamente o jogador.
+- Aviso visual durante a restauração da sala após atualizar ou reconectar a aba.
+
+### Persistência e limites
+
+A sessão do navegador fica identificada por token local e a sala é recuperada após atualização da aba enquanto o processo Node.js permanece ativo. As salas e os dados da partida ainda ficam em memória; reinicializações, suspensão/redeploy do serviço ou reinício do Render apagam salas em andamento. Persistência real entre reinicializações exigirá banco de dados.

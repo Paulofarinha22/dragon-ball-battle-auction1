@@ -16,12 +16,14 @@ const STARTING_CREDITS = 100;
 const TEAM_SIZE = 5;
 const AUCTION_SECONDS = 15;
 const SUDDEN_DEATH_SECONDS = 3;
-const MAX_CHARACTER_PASSES = 3;
 const BATTLE_TURN_DELAY_MS = 900; // pausa mais longa para acompanhar a queda do HP a cada ação
 const BETWEEN_CONFRONTS_MS = 250; // intervalo curto antes do próximo duelo da liga
 const READY_GRACE_MS = 2200; // evita que um navegador lento segure toda a sala
 const BATTLE_WATCHDOG_EXTRA_MS = 5000; // margem de segurança após a duração prevista
 const MIN_BATTLE_WATCHDOG_MS = 10000;
+const OFFLINE_GRACE_MS = 5 * 60 * 1000;
+const MAX_CHAT_LENGTH = 240;
+const BOT_NAMES = ["IA Vegeta", "IA Gohan", "IA Piccolo", "IA Trunks", "IA Freeza", "IA Broly", "IA Cell", "IA Kuririn", "IA Android 18", "IA Bills"];
 const ROOM_MODES = {
   dbz_classico: { label: "Dragon Ball Z Clássico", shortLabel: "DBZ CLÁSSICO", description: "Saiyajins, Freeza, Androides, Cell e Majin Boo." },
   gt: { label: "Dragon Ball GT", shortLabel: "GT", description: "Super Saiyajin 4, Baby, Super 17 e Dragões Malignos." },
@@ -790,8 +792,10 @@ function publicRoom(room) {
       captainId: player.captainId || null,
       strategy: player.strategy || null,
       strategyLabel: player.strategy ? STRATEGIES[player.strategy]?.label : null,
-      skipsRemaining: Math.max(0, MAX_CHARACTER_PASSES - (player.skipsUsed || 0)),
-      isHost: player.id === room.hostId
+      isHost: player.id === room.hostId,
+      isBot: Boolean(player.isBot),
+      isOnline: Boolean(player.isBot || player.online),
+      isIdle: !player.isBot && player.online && Date.now() - (player.lastActivityAt || Date.now()) > 180000
     })),
     auction: room.auction ? {
       character: room.auction.character,
@@ -836,12 +840,35 @@ function publicRoom(room) {
       leftName: event.left?.name || "",
       rightName: event.right?.name || ""
     })) : [],
-    result: room.result
+    result: room.result,
+    chat: (room.chat || []).slice(-30)
   };
+}
+
+function publicRooms() {
+  return [...rooms.values()]
+    .filter(room => room.phase === "lobby" && room.isPublic !== false)
+    .map(room => ({
+      code: room.code,
+      modeLabel: ROOM_MODES[room.mode]?.label || ROOM_MODES.dbz_classico.label,
+      playersCount: room.players.size,
+      maxPlayers: 10,
+      hostName: room.players.get(room.hostId)?.name || "Anfitrião",
+      botsCount: [...room.players.values()].filter(player => player.isBot).length
+    }))
+    .sort((a, b) => b.playersCount - a.playersCount);
+}
+
+function broadcastPublicRooms() {
+  io.emit("rooms:update", publicRooms());
 }
 
 function broadcast(room) {
   io.to(room.code).emit("room:update", publicRoom(room));
+  if (room.isPublic && (room.phase === "lobby" || room.lastPublicListPhase !== room.phase)) {
+    room.lastPublicListPhase = room.phase;
+    broadcastPublicRooms();
+  }
 }
 
 function log(room, message) {
@@ -901,6 +928,7 @@ function startNextAuction(room) {
   if (allTeamsComplete(room)) {
     room.auction = null;
     room.phase = "strategy";
+    configureBotsForStrategy(room);
     log(room, "Todos os esquadrões estão completos! Cada jogador pode escolher sua estratégia.");
     broadcast(room);
     return;
@@ -927,10 +955,65 @@ function startNextAuction(room) {
   log(room, `Leilão aberto: ${character.name} — lance inicial de 1 crédito.`);
   broadcast(room);
   scheduleAuctionFinish(room);
+  scheduleBotAuctionAction(room);
+}
+
+function scheduleBotAuctionAction(room) {
+  if (!room || room.phase !== "auction" || !room.auction) return;
+  if (room.botTimer) clearTimeout(room.botTimer);
+  const eligibleBots = [...room.players.values()].filter(player => player.isBot && player.team.length < TEAM_SIZE);
+  if (!eligibleBots.length) return;
+  const bot = eligibleBots[Math.floor(Math.random() * eligibleBots.length)];
+  room.botTimer = setTimeout(() => {
+    if (room.phase !== "auction" || !room.auction) return;
+    const auction = room.auction;
+    if (auction.lastBidder === bot.id || bot.team.length >= TEAM_SIZE) return;
+    const slotsToReserve = Math.max(0, TEAM_SIZE - bot.team.length - 1);
+    const maxBid = Math.max(0, bot.credits - slotsToReserve);
+    const minimum = auction.currentBid + 1;
+    const shouldBid = minimum <= maxBid && Math.random() < (auction.highestBidder ? 0.56 : 0.48);
+    if (shouldBid) {
+      const possible = [1, 5, 10].filter(step => auction.currentBid + step <= maxBid);
+      const step = possible.length ? possible[Math.floor(Math.random() * possible.length)] : 1;
+      const nextBid = auction.currentBid + step;
+      if (nextBid <= maxBid && auction.lastBidder !== bot.id) {
+        auction.currentBid = nextBid;
+        auction.highestBidder = bot.id;
+        auction.lastBidder = bot.id;
+        auction.passVotes.clear();
+        if (auction.endsAt - Date.now() <= SUDDEN_DEATH_SECONDS * 1000) {
+          auction.endsAt = Date.now() + SUDDEN_DEATH_SECONDS * 1000;
+          scheduleAuctionFinish(room);
+        }
+        log(room, `${bot.name} deu um lance de ${nextBid} créditos por ${auction.character.name}.`);
+        broadcast(room);
+        return;
+      }
+    }
+    // Bots podem concordar em passar um personagem, mas nunca bloqueiam uma compra humana.
+    if (!auction.highestBidder && Math.random() < 0.08) {
+      auction.passVotes.add(bot.id);
+      const passed = tryPassCurrentCharacter(room);
+      if (!passed) broadcast(room);
+    }
+  }, 1100 + Math.floor(Math.random() * 1300));
+}
+
+function configureBotsForStrategy(room) {
+  for (const bot of room.players.values()) {
+    if (!bot.isBot) continue;
+    const ranked = bot.team.slice().sort((a, b) => Number(b.stats?.media || 0) - Number(a.stats?.media || 0));
+    bot.captainId = ranked[0]?.id || bot.team[0]?.id || null;
+    const avgAttack = bot.team.reduce((sum, character) => sum + Number(character.stats?.forca || 50), 0) / Math.max(1, bot.team.length);
+    const avgDefense = bot.team.reduce((sum, character) => sum + Number(character.stats?.defesa || 50), 0) / Math.max(1, bot.team.length);
+    bot.strategy = avgAttack > avgDefense + 8 ? "ataque" : avgDefense > avgAttack + 8 ? "defesa" : "equilibrado";
+  }
 }
 
 function finishAuction(room) {
   if (!room.auction) return;
+  if (room.botTimer) clearTimeout(room.botTimer);
+  room.botTimer = null;
   const auction = room.auction;
   if (auction.highestBidder) {
     const player = room.players.get(auction.highestBidder);
@@ -951,7 +1034,7 @@ function finishAuction(room) {
 }
 
 function canVoteToPass(player) {
-  return Boolean(player) && player.team.length < TEAM_SIZE && (player.skipsUsed || 0) < MAX_CHARACTER_PASSES;
+  return Boolean(player) && player.team.length < TEAM_SIZE && (player.isBot || player.online !== false);
 }
 
 function tryPassCurrentCharacter(room) {
@@ -963,11 +1046,11 @@ function tryPassCurrentCharacter(room) {
   const characterName = room.auction.character.name;
   room.auctionDiscarded ||= [];
   room.auctionDiscarded.push(room.auction.character);
-  eligiblePlayers.forEach(player => { player.skipsUsed = (player.skipsUsed || 0) + 1; });
   if (room.timer) clearTimeout(room.timer);
+  if (room.botTimer) clearTimeout(room.botTimer);
   room.auction = null;
   room.phase = "intermission";
-  log(room, `${characterName} foi pulado por votação unânime. Cada jogador participante gastou 1 passe.`);
+  log(room, `${characterName} foi pulado por votação unânime. Não há limite de passes durante o leilão.`);
   broadcast(room);
   room.timer = setTimeout(() => startNextAuction(room), 900);
   return true;
@@ -1607,33 +1690,38 @@ function buildBattle(room) {
   return { events, results, format, leagueRounds: totalLeagueRounds, initialStandings };
 }
 
+function battleArenaPayload(event) {
+  return {
+    matchNumber: event.matchNumber,
+    totalMatches: event.totalMatches,
+    durationMs: (event.turns || []).length * BATTLE_TURN_DELAY_MS,
+    turnDelayMs: BATTLE_TURN_DELAY_MS,
+    left: event.left,
+    right: event.right,
+    probabilityA: event.probabilityA,
+    turns: event.turns || [],
+    rounds: event.rounds || 0,
+    format: event.format,
+    stage: event.stage,
+    roundNumber: event.roundNumber,
+    totalRounds: event.totalRounds,
+    matchInRound: event.matchInRound,
+    matchesInRound: event.matchesInRound,
+    byeName: event.byeName,
+    finalists: event.finalists || [],
+    detail: event.detail
+  };
+}
+
 function playBattle(room) {
   if (!room.battle || room.phase !== "battle") return;
   if (room.battle.index < room.battle.events.length) {
     const event = room.battle.events[room.battle.index++];
     room.battle.currentEvent = event;
-    room.battle.readyPlayers = new Set();
+    room.battle.currentStartedAt = Date.now();
+    room.battle.readyPlayers = new Set([...room.players.values()].filter(player => player.isBot).map(player => player.id));
     room.battle.roundFinished = false;
-    io.to(room.code).emit("battle:arena:start", {
-      matchNumber: event.matchNumber,
-      totalMatches: event.totalMatches,
-      durationMs: (event.turns || []).length * BATTLE_TURN_DELAY_MS,
-      turnDelayMs: BATTLE_TURN_DELAY_MS,
-      left: event.left,
-      right: event.right,
-      probabilityA: event.probabilityA,
-      turns: event.turns || [],
-      rounds: event.rounds || 0,
-      format: event.format,
-      stage: event.stage,
-      roundNumber: event.roundNumber,
-      totalRounds: event.totalRounds,
-      matchInRound: event.matchInRound,
-      matchesInRound: event.matchesInRound,
-      byeName: event.byeName,
-      finalists: event.finalists || [],
-      detail: event.detail
-    });
+    io.to(room.code).emit("battle:arena:start", battleArenaPayload(event));
     broadcast(room);
     // Segurança longa: não interromper a animação normal antes de os HP chegarem a zero.
     const expectedDuration = (event.turns || []).length * BATTLE_TURN_DELAY_MS;
@@ -1650,7 +1738,11 @@ function playBattle(room) {
 }
 
 function areAllBattlePlayersReady(room) {
-  return Boolean(room && room.phase === "battle" && room.battle?.currentEvent && room.players?.size > 0 && room.battle.readyPlayers?.size >= room.players.size);
+  if (!room || room.phase !== "battle" || !room.battle?.currentEvent) return false;
+  const requiredIds = [...room.players.entries()]
+    .filter(([, player]) => player.isBot || player.online !== false)
+    .map(([id, player]) => player.id || id);
+  return requiredIds.length > 0 && requiredIds.every(id => room.battle.readyPlayers?.has(id));
 }
 
 function finishBattleRound(room) {
@@ -1687,14 +1779,25 @@ function finishBattleRound(room) {
   room.battleTimer = setTimeout(() => playBattle(room), BETWEEN_CONFRONTS_MS);
 }
 
+function normalizeSessionToken(value) {
+  const token = String(value || "").trim().slice(0, 128);
+  return token.length >= 24 ? token : crypto.randomBytes(32).toString("hex");
+}
+
 io.on("connection", socket => {
-  socket.on("room:create", ({ name, mode }, cb) => {
+  socket.emit("rooms:update", publicRooms());
+
+  socket.on("rooms:list", (_, cb) => cb?.({ ok: true, rooms: publicRooms() }));
+
+  socket.on("room:create", ({ name, mode, sessionToken, isPublic = true }, cb) => {
     const selectedMode = Object.prototype.hasOwnProperty.call(ROOM_MODES, mode) ? mode : "dbz_classico";
+    const token = normalizeSessionToken(sessionToken);
     const code = makeCode();
     const room = {
       code,
       mode: selectedMode,
-      hostId: socket.id,
+      hostId: null,
+      isPublic: isPublic !== false,
       phase: "lobby",
       players: new Map(),
       auction: null,
@@ -1703,43 +1806,185 @@ io.on("connection", socket => {
       auctionReserve: [],
       auctionDiscarded: [],
       timer: null,
+      botTimer: null,
       battleTimer: null,
       battle: null,
       log: [],
-      result: null
+      chat: [],
+      result: null,
+      createdAt: Date.now()
     };
-    room.players.set(socket.id, { id: socket.id, name: cleanName(name), credits: STARTING_CREDITS, team: [], skipsUsed: 0, strategy: null, captainId: null });
+    const player = createPlayer(name, token, socket);
+    room.hostId = player.id;
+    room.players.set(player.id, player);
     rooms.set(code, room);
+    socket.data.playerId = player.id;
     socket.join(code);
-    cb?.({ ok: true, code, state: publicRoom(room) });
+    log(room, `${player.name} criou a sala.`);
+    cb?.({ ok: true, code, playerId: player.id, sessionToken: token, state: publicRoom(room) });
     broadcast(room);
   });
 
-  socket.on("room:join", ({ code, name }, cb) => {
+  socket.on("room:join", ({ code, name, sessionToken }, cb) => {
     const room = rooms.get(String(code || "").trim().toUpperCase());
     if (!room) return cb?.({ ok: false, error: "Sala não encontrada." });
     if (room.phase !== "lobby") return cb?.({ ok: false, error: "Essa partida já começou." });
     if (room.players.size >= 10) return cb?.({ ok: false, error: "Sala lotada (máximo de 10 jogadores)." });
+    const token = normalizeSessionToken(sessionToken);
+    const duplicate = [...room.players.values()].find(player => player.reconnectToken === token);
+    if (duplicate) {
+      if (duplicate.disconnectTimer) clearTimeout(duplicate.disconnectTimer);
+      duplicate.disconnectTimer = null;
+      duplicate.socketId = socket.id;
+      duplicate.online = true;
+      duplicate.lastActivityAt = Date.now();
+      duplicate.name = cleanName(name || duplicate.name);
+      socket.data.playerId = duplicate.id;
+      socket.join(room.code);
+      cb?.({ ok: true, code: room.code, playerId: duplicate.id, sessionToken: token, state: publicRoom(room) });
+      broadcast(room);
+      return;
+    }
     const playerName = cleanName(name);
-    room.players.set(socket.id, { id: socket.id, name: playerName, credits: STARTING_CREDITS, team: [], skipsUsed: 0, strategy: null, captainId: null });
+    const player = createPlayer(playerName, token, socket);
+    room.players.set(player.id, player);
+    socket.data.playerId = player.id;
     socket.join(room.code);
-    cb?.({ ok: true, code: room.code, state: publicRoom(room) });
+    cb?.({ ok: true, code: room.code, playerId: player.id, sessionToken: token, state: publicRoom(room) });
     log(room, `${playerName} entrou na sala.`);
     broadcast(room);
   });
 
+  socket.on("room:resume", ({ code, sessionToken }, cb) => {
+    const room = rooms.get(String(code || "").trim().toUpperCase());
+    if (!room) return cb?.({ ok: false, error: "A sala não existe mais. Talvez o servidor tenha sido reiniciado." });
+    const token = String(sessionToken || "").slice(0, 128);
+    if (token.length < 24) return cb?.({ ok: false, error: "Token de reconexão inválido." });
+    const player = [...room.players.values()].find(candidate => candidate.reconnectToken === token);
+    if (!player) return cb?.({ ok: false, error: "Não foi possível recuperar sua vaga nesta sala." });
+    if (player.disconnectTimer) clearTimeout(player.disconnectTimer);
+    player.disconnectTimer = null;
+    // Se a mesma sessão ainda estiver conectada em outra aba, a conexão nova assume a vaga.
+    const previousSocketId = player.socketId;
+    if (previousSocketId && previousSocketId !== socket.id) {
+      const previousSocket = io.sockets.sockets.get(previousSocketId);
+      previousSocket?.leave(room.code);
+    }
+    player.socketId = socket.id;
+    player.online = true;
+    player.lastActivityAt = Date.now();
+    socket.data.playerId = player.id;
+    socket.join(room.code);
+    const currentEvent = room.battle?.currentEvent || null;
+    const elapsedMs = currentEvent && room.battle?.currentStartedAt ? Math.max(0, Date.now() - room.battle.currentStartedAt) : 0;
+    cb?.({
+      ok: true,
+      code: room.code,
+      playerId: player.id,
+      sessionToken: token,
+      state: publicRoom(room),
+      battleEvent: currentEvent ? { ...battleArenaPayload(currentEvent), elapsedMs } : null
+    });
+    log(room, `${player.name} reconectou e recuperou sua vaga.`);
+    broadcast(room);
+  });
+
+  socket.on("room:leave", (_, cb) => {
+    const room = findRoom(socket);
+    const player = findPlayer(room, socket);
+    if (!room || !player) return cb?.({ ok: false, error: "Você não está em uma sala." });
+    if (room.phase !== "lobby" && room.phase !== "finished") {
+      return cb?.({ ok: false, error: "Você só pode sair durante a organização da sala ou após o fim da partida." });
+    }
+    socket.leave(room.code);
+    socket.data.playerId = null;
+    removePlayer(room, player, "voltou ao menu");
+    cb?.({ ok: true });
+  });
+
+  socket.on("room:bot:add", (_, cb) => {
+    const room = findRoom(socket);
+    const host = findPlayer(room, socket);
+    if (!room || !host) return cb?.({ ok: false, error: "Entre em uma sala primeiro." });
+    if (room.phase !== "lobby") return cb?.({ ok: false, error: "Só é possível adicionar IA durante a organização da sala." });
+    if (room.hostId !== host.id) return cb?.({ ok: false, error: "Somente o anfitrião pode adicionar IA." });
+    if (room.players.size >= 10) return cb?.({ ok: false, error: "A sala já atingiu o limite de 10 participantes." });
+    const existingNames = new Set([...room.players.values()].map(player => player.name));
+    const availableNames = BOT_NAMES.filter(botName => !existingNames.has(botName));
+    const botName = availableNames[0] || `IA ${room.players.size}`;
+    const bot = createPlayer(botName, null, null, { isBot: true });
+    bot.online = true;
+    room.players.set(bot.id, bot);
+    log(room, `${bot.name} entrou na sala como adversário de treinamento.`);
+    broadcast(room);
+    cb?.({ ok: true, state: publicRoom(room) });
+  });
+
+  socket.on("room:host:transfer", ({ playerId }, cb) => {
+    const room = findRoom(socket);
+    const host = findPlayer(room, socket);
+    if (!room || !host) return cb?.({ ok: false, error: "Entre em uma sala primeiro." });
+    if (room.phase !== "lobby" || room.hostId !== host.id) return cb?.({ ok: false, error: "Somente o anfitrião pode transferir a liderança durante a organização." });
+    const target = room.players.get(String(playerId || ""));
+    if (!target || target.isBot || target.id === host.id) return cb?.({ ok: false, error: "Escolha outro jogador conectado para receber a liderança." });
+    if (!target.online) return cb?.({ ok: false, error: "Esse jogador está desconectado." });
+    room.hostId = target.id;
+    log(room, `${host.name} transferiu a liderança para ${target.name}.`);
+    broadcast(room);
+    cb?.({ ok: true });
+  });
+
+  socket.on("room:kick", ({ playerId }, cb) => {
+    const room = findRoom(socket);
+    const host = findPlayer(room, socket);
+    if (!room || !host) return cb?.({ ok: false, error: "Entre em uma sala primeiro." });
+    if (room.phase !== "lobby" || room.hostId !== host.id) return cb?.({ ok: false, error: "Somente o anfitrião pode remover jogadores durante a organização." });
+    const target = room.players.get(String(playerId || ""));
+    if (!target || target.id === host.id) return cb?.({ ok: false, error: "Não é possível remover esse jogador." });
+    const targetSocket = target.socketId ? io.sockets.sockets.get(target.socketId) : null;
+    targetSocket?.leave(room.code);
+    if (targetSocket) targetSocket.emit("room:removed", { message: "O anfitrião removeu você da sala." });
+    removePlayer(room, target, "foi removido da sala");
+    cb?.({ ok: true });
+  });
+
+  socket.on("room:chat", ({ text: rawText }, cb) => {
+    const room = findRoom(socket);
+    const player = findPlayer(room, socket);
+    if (!room || !player) return cb?.({ ok: false, error: "Entre em uma sala para conversar." });
+    const message = String(rawText || "").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, MAX_CHAT_LENGTH);
+    if (!message) return cb?.({ ok: false, error: "Digite uma mensagem." });
+    if (Date.now() - (player.lastChatAt || 0) < 650) return cb?.({ ok: false, error: "Aguarde um instante antes de enviar outra mensagem." });
+    player.lastChatAt = Date.now();
+    const chatMessage = { id: crypto.randomUUID(), playerId: player.id, name: player.name, text: message, timestamp: Date.now(), isHost: player.id === room.hostId };
+    room.chat ||= [];
+    room.chat.push(chatMessage);
+    room.chat = room.chat.slice(-50);
+    player.lastActivityAt = Date.now();
+    io.to(room.code).emit("room:chat", chatMessage);
+    cb?.({ ok: true });
+  });
+
+  socket.on("presence:heartbeat", () => {
+    const room = findRoom(socket);
+    const player = findPlayer(room, socket);
+    if (player) player.lastActivityAt = Date.now();
+  });
+
   socket.on("auction:start", (_, cb) => {
     const room = findRoom(socket);
-    if (!room) return cb?.({ ok: false, error: "Entre em uma sala primeiro." });
-    if (room.hostId !== socket.id) return cb?.({ ok: false, error: "Somente o anfitrião pode iniciar." });
+    const host = findPlayer(room, socket);
+    if (!room || !host) return cb?.({ ok: false, error: "Entre em uma sala primeiro." });
+    if (room.hostId !== host.id) return cb?.({ ok: false, error: "Somente o anfitrião pode iniciar." });
     if (room.phase !== "lobby") return cb?.({ ok: false, error: "O leilão já foi iniciado." });
-    if (room.players.size < 2) return cb?.({ ok: false, error: "São necessários pelo menos 2 jogadores." });
+    if (room.players.size < 2) return cb?.({ ok: false, error: "São necessários pelo menos 2 jogadores. Você também pode adicionar uma IA para treinar." });
+    const disconnectedPlayer = [...room.players.values()].find(player => !player.isBot && !player.online);
+    if (disconnectedPlayer) return cb?.({ ok: false, error: `Aguardando ${disconnectedPlayer.name} reconectar ou ser removido pelo anfitrião.` });
     const modeCatalog = charactersForMode(room.mode);
     const requiredCharacters = room.players.size * TEAM_SIZE;
     if (modeCatalog.length < requiredCharacters) {
       return cb?.({ ok: false, error: `O modo ${ROOM_MODES[room.mode].label} tem ${modeCatalog.length} personagens disponíveis, mas são necessários pelo menos ${requiredCharacters} para completar as equipes.` });
     }
-
     const shuffledCatalog = shuffle(modeCatalog);
     const initialQueueSize = Math.min(shuffledCatalog.length, requiredCharacters + room.players.size * 2);
     room.auctionOrder = shuffledCatalog.slice(0, initialQueueSize);
@@ -1753,56 +1998,52 @@ io.on("connection", socket => {
 
   socket.on("auction:bid", ({ increment }, cb) => {
     const room = findRoom(socket);
+    const player = findPlayer(room, socket);
     if (!room || room.phase !== "auction" || !room.auction) return cb?.({ ok: false, error: "Não há leilão ativo." });
     const step = Number(increment);
     if (![1, 5, 10].includes(step)) return cb?.({ ok: false, error: "Escolha um lance de 1, 5 ou 10 créditos." });
-    const player = room.players.get(socket.id);
-    const nextBid = room.auction.currentBid + step;
-    if (room.auction.lastBidder === socket.id) return cb?.({ ok: false, error: "Aguarde outro jogador dar um lance antes de cobrir novamente." });
     if (!player) return cb?.({ ok: false, error: "Jogador não encontrado." });
+    const nextBid = room.auction.currentBid + step;
+    if (room.auction.lastBidder === player.id) return cb?.({ ok: false, error: "Aguarde outro jogador dar um lance antes de cobrir novamente." });
     if (player.team.length >= TEAM_SIZE) return cb?.({ ok: false, error: "Seu esquadrão já está completo." });
     if (player.credits < nextBid) return cb?.({ ok: false, error: "Créditos insuficientes para cobrir o próximo lance." });
     const creditsToReserve = Math.max(0, TEAM_SIZE - player.team.length - 1);
-    if (player.credits - nextBid < creditsToReserve) {
-      return cb?.({ ok: false, error: `Reserve pelo menos ${creditsToReserve} crédito(s) para completar as vagas restantes do seu esquadrão.` });
-    }
-
+    if (player.credits - nextBid < creditsToReserve) return cb?.({ ok: false, error: "Reserve pelo menos 1 crédito para cada vaga restante do seu esquadrão." });
     const remainingBeforeBid = room.auction.endsAt - Date.now();
     if (room.auction.passVotes.size) {
       room.auction.passVotes.clear();
       log(room, "A votação para pular foi cancelada porque houve um lance.");
     }
     room.auction.currentBid = nextBid;
-    room.auction.highestBidder = socket.id;
-    room.auction.lastBidder = socket.id;
-
+    room.auction.highestBidder = player.id;
+    room.auction.lastBidder = player.id;
     if (remainingBeforeBid <= SUDDEN_DEATH_SECONDS * 1000) {
       room.auction.endsAt = Date.now() + SUDDEN_DEATH_SECONDS * 1000;
       scheduleAuctionFinish(room);
     }
-
     log(room, `${player.name} aumentou o lance em ${step} crédito(s), para ${nextBid}, por ${room.auction.character.name}.`);
+    player.lastActivityAt = Date.now();
     broadcast(room);
+    scheduleBotAuctionAction(room);
     cb?.({ ok: true });
   });
 
   socket.on("auction:pass", (_, cb) => {
     const room = findRoom(socket);
+    const player = findPlayer(room, socket);
     if (!room || room.phase !== "auction" || !room.auction) return cb?.({ ok: false, error: "Não há personagem em leilão." });
     if (room.auction.highestBidder) return cb?.({ ok: false, error: "Já houve lance por este personagem. A votação foi encerrada." });
-    const player = room.players.get(socket.id);
     if (!player) return cb?.({ ok: false, error: "Jogador não encontrado." });
-    if (!canVoteToPass(player)) return cb?.({ ok: false, error: "Você já usou seus 3 passes ou sua equipe está completa." });
-
-    if (room.auction.passVotes.has(socket.id)) {
-      room.auction.passVotes.delete(socket.id);
+    if (!canVoteToPass(player)) return cb?.({ ok: false, error: "Sua equipe já está completa." });
+    if (room.auction.passVotes.has(player.id)) {
+      room.auction.passVotes.delete(player.id);
       log(room, `${player.name} retirou o voto para pular ${room.auction.character.name}.`);
       broadcast(room);
       return cb?.({ ok: true, voted: false });
     }
-
-    room.auction.passVotes.add(socket.id);
+    room.auction.passVotes.add(player.id);
     log(room, `${player.name} votou para pular ${room.auction.character.name} (${room.auction.passVotes.size} votos).`);
+    player.lastActivityAt = Date.now();
     const passed = tryPassCurrentCharacter(room);
     if (!passed) broadcast(room);
     cb?.({ ok: true, voted: !passed, passed });
@@ -1810,8 +2051,8 @@ io.on("connection", socket => {
 
   socket.on("team:swap", ({ fromIndex, toIndex }, cb) => {
     const room = findRoom(socket);
+    const player = findPlayer(room, socket);
     if (!room || room.phase !== "strategy") return cb?.({ ok: false, error: "A troca de posições só pode ser feita na preparação tática." });
-    const player = room.players.get(socket.id);
     if (!player) return cb?.({ ok: false, error: "Jogador não encontrado." });
     const from = Number(fromIndex);
     const to = Number(toIndex);
@@ -1819,24 +2060,25 @@ io.on("connection", socket => {
       return cb?.({ ok: false, error: "Selecione dois personagens diferentes para trocar." });
     }
     if (player.team.length !== TEAM_SIZE) return cb?.({ ok: false, error: "Seu esquadrão ainda não está completo." });
-
     const assigned = assignTeamClasses(player.team).map(character => ({ ...character, classManual: true }));
     const roleFrom = assigned[from].classKey;
     assigned[from].classKey = assigned[to].classKey;
     assigned[to].classKey = roleFrom;
     player.team = assigned;
     log(room, `${player.name} trocou as posições de ${player.team[from].name} e ${player.team[to].name}.`);
+    player.lastActivityAt = Date.now();
     broadcast(room);
     cb?.({ ok: true });
   });
 
   socket.on("strategy:set", ({ strategy }, cb) => {
     const room = findRoom(socket);
+    const player = findPlayer(room, socket);
     if (!room || room.phase !== "strategy") return cb?.({ ok: false, error: "A escolha de estratégia não está aberta." });
     if (!Object.prototype.hasOwnProperty.call(STRATEGIES, strategy)) return cb?.({ ok: false, error: "Estratégia inválida." });
-    const player = room.players.get(socket.id);
     if (!player) return cb?.({ ok: false, error: "Jogador não encontrado." });
     player.strategy = strategy;
+    player.lastActivityAt = Date.now();
     log(room, `${player.name} escolheu a estratégia ${STRATEGIES[strategy].label}.`);
     broadcast(room);
     cb?.({ ok: true });
@@ -1844,12 +2086,13 @@ io.on("connection", socket => {
 
   socket.on("captain:set", ({ characterId }, cb) => {
     const room = findRoom(socket);
+    const player = findPlayer(room, socket);
     if (!room || room.phase !== "strategy") return cb?.({ ok: false, error: "A escolha do capitão só está disponível após o leilão." });
-    const player = room.players.get(socket.id);
     if (!player) return cb?.({ ok: false, error: "Jogador não encontrado." });
     const selected = player.team.find(character => String(character.id) === String(characterId));
     if (!selected) return cb?.({ ok: false, error: "Escolha um personagem que pertença ao seu esquadrão." });
     player.captainId = selected.id;
+    player.lastActivityAt = Date.now();
     log(room, `${player.name} escolheu ${selected.name} como capitão do esquadrão.`);
     broadcast(room);
     cb?.({ ok: true });
@@ -1857,13 +2100,10 @@ io.on("connection", socket => {
 
   socket.on("battle:arena:ready", () => {
     const room = findRoom(socket);
-    if (!room || room.phase !== "battle" || !room.battle?.currentEvent || room.battle.roundFinished) return;
+    const player = findPlayer(room, socket);
+    if (!room || !player || room.phase !== "battle" || !room.battle?.currentEvent || room.battle.roundFinished) return;
     room.battle.readyPlayers ||= new Set();
-    room.battle.readyPlayers.add(socket.id);
-
-    // Se todos terminarem, avançamos imediatamente. Se um navegador ficar para trás
-    // (aba em segundo plano ou celular economizando recursos), esperamos só uma
-    // pequena margem após o primeiro jogador concluir, em vez de travar a liga.
+    room.battle.readyPlayers.add(player.id);
     if (areAllBattlePlayersReady(room)) {
       finishBattleRound(room);
       return;
@@ -1875,15 +2115,15 @@ io.on("connection", socket => {
 
   socket.on("battle:start", (_, cb) => {
     const room = findRoom(socket);
-    if (!room) return cb?.({ ok: false, error: "Sala não encontrada." });
-    if (room.hostId !== socket.id) return cb?.({ ok: false, error: "Somente o anfitrião pode iniciar a batalha." });
+    const host = findPlayer(room, socket);
+    if (!room || !host) return cb?.({ ok: false, error: "Sala não encontrada." });
+    if (room.hostId !== host.id) return cb?.({ ok: false, error: "Somente o anfitrião pode iniciar a batalha." });
     if (room.phase !== "strategy") return cb?.({ ok: false, error: "Finalize o leilão e escolha as estratégias primeiro." });
     if (room.players.size < 2) return cb?.({ ok: false, error: "São necessários pelo menos 2 jogadores." });
     const missingStrategy = [...room.players.values()].find(player => !player.strategy);
     if (missingStrategy) return cb?.({ ok: false, error: `Aguardando ${missingStrategy.name} escolher uma estratégia.` });
     const missingCaptain = [...room.players.values()].find(player => !player.captainId || !player.team.some(character => String(character.id) === String(player.captainId)));
     if (missingCaptain) return cb?.({ ok: false, error: `Aguardando ${missingCaptain.name} escolher o capitão do esquadrão.` });
-
     const battle = buildBattle(room);
     room.battle = {
       events: battle.events,
@@ -1894,6 +2134,7 @@ io.on("connection", socket => {
       index: 0,
       completed: 0,
       currentEvent: null,
+      currentStartedAt: null,
       readyPlayers: new Set(),
       readyGraceTimer: null,
       roundFinished: false
@@ -1901,60 +2142,94 @@ io.on("connection", socket => {
     room.result = null;
     room.phase = "battle";
     log(room, battle.format === "liga"
-      ? `A liga começou! ${room.players.size} jogadores, até ${battle.leagueRounds} rodadas classificatórias e uma final entre os dois melhores. Vitória: 3 pontos; empate: 1.`
+      ? `A liga começou! ${room.players.size} participantes, até ${battle.leagueRounds} rodadas classificatórias e uma final.`
       : "O duelo 1×1 começou! Os esquadrões irão se enfrentar na arena.");
     broadcast(room);
     cb?.({ ok: true });
     room.battleTimer = setTimeout(() => playBattle(room), 900);
   });
 
-  socket.on("room:leave", (_, cb) => {
-    const room = findRoom(socket);
-    if (!room || room.phase !== "finished") return cb?.({ ok: false, error: "Você só pode voltar ao menu após o fim da partida." });
-    room.players.delete(socket.id);
-    socket.leave(room.code);
-    if (room.players.size === 0) {
-      if (room.timer) clearTimeout(room.timer);
-      if (room.battleTimer) clearTimeout(room.battleTimer);
-      if (room.battle?.readyGraceTimer) clearTimeout(room.battle.readyGraceTimer);
-      rooms.delete(room.code);
-    } else {
-      if (room.hostId === socket.id) room.hostId = room.players.keys().next().value;
-      log(room, "Um jogador voltou ao menu após a partida.");
-      broadcast(room);
-    }
-    cb?.({ ok: true });
-  });
-
   socket.on("disconnect", () => {
     const room = findRoom(socket);
-    if (!room) return;
-    room.players.delete(socket.id);
-    if (room.auction?.passVotes) room.auction.passVotes.delete(socket.id);
-    if (room.players.size === 0) {
-      if (room.timer) clearTimeout(room.timer);
-      if (room.battleTimer) clearTimeout(room.battleTimer);
-      if (room.battle?.readyGraceTimer) clearTimeout(room.battle.readyGraceTimer);
-      rooms.delete(room.code);
-    } else {
-      if (room.hostId === socket.id) room.hostId = room.players.keys().next().value;
-      log(room, "Um jogador saiu da sala.");
-      const passed = room.phase === "auction" ? tryPassCurrentCharacter(room) : false;
-      if (room.battle?.currentEvent && room.battle.readyPlayers) {
-        room.battle.readyPlayers.delete(socket.id);
-        if (areAllBattlePlayersReady(room)) {
-          finishBattleRound(room);
-          return;
-        }
-      }
-      if (!passed) broadcast(room);
-    }
+    const player = findPlayer(room, socket);
+    if (!room || !player) return;
+    player.online = false;
+    player.socketId = null;
+    player.lastDisconnectedAt = Date.now();
+    if (player.disconnectTimer) clearTimeout(player.disconnectTimer);
+    player.disconnectTimer = setTimeout(() => {
+      const currentRoom = rooms.get(room.code);
+      const currentPlayer = currentRoom?.players.get(player.id);
+      if (currentPlayer && !currentPlayer.online) removePlayer(currentRoom, currentPlayer, "foi removido após o prazo de reconexão");
+    }, OFFLINE_GRACE_MS);
+    if (room.battle?.readyPlayers) room.battle.readyPlayers.delete(player.id);
+    log(room, `${player.name} desconectou. A vaga ficará reservada por 5 minutos para reconexão.`);
+    broadcast(room);
   });
 });
 
 function findRoom(socket) {
-  for (const room of rooms.values()) if (room.players.has(socket.id)) return room;
+  const playerId = socket.data?.playerId;
+  if (!playerId) return null;
+  for (const room of rooms.values()) {
+    const player = room.players.get(playerId);
+    if (player && player.socketId === socket.id) return room;
+  }
   return null;
+}
+
+function findPlayer(room, socket) {
+  if (!room || !socket.data?.playerId) return null;
+  const player = room.players.get(socket.data.playerId);
+  return player && player.socketId === socket.id ? player : null;
+}
+
+function transferHost(room, excludingId = null) {
+  const candidates = [...room.players.values()].filter(player => player.id !== excludingId && !player.isBot);
+  const next = candidates.find(player => player.online) || candidates[0] || null;
+  room.hostId = next?.id || null;
+  if (next) log(room, `${next.name} agora é o anfitrião da sala.`);
+}
+
+function removePlayer(room, player, reason = "saiu da sala") {
+  if (!room || !player) return;
+  if (player.disconnectTimer) clearTimeout(player.disconnectTimer);
+  room.players.delete(player.id);
+  if (room.auction?.passVotes) room.auction.passVotes.delete(player.id);
+  if (room.battle?.readyPlayers) room.battle.readyPlayers.delete(player.id);
+  if (room.hostId === player.id) transferHost(room, player.id);
+  log(room, `${player.name} ${reason}.`);
+  if (!room.hostId && [...room.players.values()].every(candidate => candidate.isBot)) {
+    for (const bot of [...room.players.values()]) room.players.delete(bot.id);
+  }
+  if (room.players.size === 0) {
+    if (room.timer) clearTimeout(room.timer);
+    if (room.battleTimer) clearTimeout(room.battleTimer);
+    if (room.botTimer) clearTimeout(room.botTimer);
+    if (room.battle?.readyGraceTimer) clearTimeout(room.battle.readyGraceTimer);
+    rooms.delete(room.code);
+  } else {
+    broadcast(room);
+  }
+  broadcastPublicRooms();
+}
+
+function createPlayer(name, sessionToken, socket, options = {}) {
+  const playerId = options.id || crypto.randomUUID();
+  return {
+    id: playerId,
+    name: cleanName(name),
+    credits: STARTING_CREDITS,
+    team: [],
+    strategy: null,
+    captainId: null,
+    reconnectToken: sessionToken || crypto.randomBytes(24).toString("hex"),
+    socketId: socket?.id || null,
+    online: Boolean(socket),
+    isBot: Boolean(options.isBot),
+    lastActivityAt: Date.now(),
+    disconnectTimer: null
+  };
 }
 
 function cleanName(name) {
@@ -1992,5 +2267,10 @@ module.exports = {
   FALLBACK_CHARACTERS,
   resolveCharacterImages,
   createFallbackPortrait,
+  publicRooms,
+  battleArenaPayload,
+  canVoteToPass,
+  normalizeSessionToken,
+  io,
   ROOM_MODES
 };

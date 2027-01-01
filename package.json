@@ -1,7 +1,7 @@
 {
   "name": "dragon-ball-battle-auction",
-  "version": "10.2.0",
-  "description": "Leilão multiplayer Dragon Ball com transições rápidas entre confrontos, auto-batalha estratégica, capitães e liga com final.",
+  "version": "11.0.0",
+  "description": "Leilão multiplayer Dragon Ball com salas públicas, reconexão por sessão, bots, chat, moderação de sala e auto-batalha estratégica.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

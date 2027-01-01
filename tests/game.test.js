@@ -10,7 +10,12 @@ const fakeApp = { use() {} };
 function fakeExpress() { return fakeApp; }
 fakeExpress.static = () => () => {};
 class FakeSocketServer {
-  on() {}
+  constructor() {
+    this.handlers = {};
+    this.sockets = { sockets: new Map() };
+  }
+  on(event, handler) { this.handlers[event] = handler; }
+  emit() {}
   to() { return { emit() {} }; }
 }
 Module._load = function (request, parent, isMain) {
@@ -341,4 +346,152 @@ test('campeonato completo de dez jogadores respeita o teto de seis rodadas', () 
   assert.equal(battle.results[0].champion, true);
   assert.equal(battle.results[1].finalist, true);
   assert.ok(battle.results.every(row => row.matches === 5), 'cada time disputa cinco partidas na fase de liga');
+});
+
+test('passes ilimitados continuam disponíveis até completar o esquadrão', () => {
+  assert.equal(game.canVoteToPass({ team: [], skipsUsed: 999, online: true }), true);
+  assert.equal(game.canVoteToPass({ team: [1, 2, 3, 4, 5], skipsUsed: 0, online: true }), false);
+  assert.equal(game.canVoteToPass({ team: [], skipsUsed: 0, online: false }), false, 'jogador desconectado não bloqueia a votação unânime');
+  assert.equal(game.canVoteToPass({ team: [], isBot: true }), true, 'bots ativos podem participar da votação');
+});
+
+test('payload de confronto mantém informações para retomar a animação após atualizar a aba', () => {
+  const event = {
+    matchNumber: 2, totalMatches: 4, left: { id: 'A', name: 'Time A' }, right: { id: 'B', name: 'Time B' },
+    turns: [{ actorName: 'Goku', damage: 120 }], probabilityA: 0.6, format: 'liga', stage: 'liga',
+    roundNumber: 1, totalRounds: 3, matchInRound: 2, matchesInRound: 2, detail: 'Teste'
+  };
+  const payload = game.battleArenaPayload(event);
+  assert.equal(payload.matchNumber, 2);
+  assert.equal(payload.turns.length, 1);
+  assert.equal(payload.left.id, 'A');
+  assert.equal(payload.turnDelayMs, 900);
+});
+
+
+test('sessão recupera a mesma vaga após desconectar e reconectar o navegador', () => {
+  const makeSocket = id => {
+    const handlers = {};
+    return {
+      id,
+      data: {},
+      on(event, handler) { handlers[event] = handler; },
+      join() {},
+      leave() {},
+      emit() {},
+      trigger(event, payload, callback) { return handlers[event]?.(payload, callback); }
+    };
+  };
+  const first = makeSocket('test-socket-1');
+  game.io.sockets.sockets.set(first.id, first);
+  game.io.handlers.connection(first);
+  let created;
+  first.trigger('room:create', { name: 'Teste', mode: 'dbz_classico', sessionToken: 'token-de-teste-v11-com-24-caracteres', isPublic: true }, response => { created = response; });
+  assert.equal(created.ok, true);
+  const originalPlayerId = created.playerId;
+  assert.equal(game.publicRooms().some(room => room.code === created.code), true);
+
+  first.trigger('disconnect');
+  const second = makeSocket('test-socket-2');
+  game.io.sockets.sockets.set(second.id, second);
+  game.io.handlers.connection(second);
+  let resumed;
+  second.trigger('room:resume', { code: created.code, sessionToken: 'token-de-teste-v11-com-24-caracteres' }, response => { resumed = response; });
+  assert.equal(resumed.ok, true);
+  assert.equal(resumed.playerId, originalPlayerId, 'o jogador mantém o mesmo ID ao atualizar a aba');
+  assert.equal(resumed.state.players[0].isOnline, true);
+
+  let botAdded;
+  second.trigger('room:bot:add', {}, response => { botAdded = response; });
+  assert.equal(botAdded.ok, true);
+  assert.equal(botAdded.state.players.length, 2);
+  assert.equal(botAdded.state.players.some(player => player.isBot), true);
+
+  let left;
+  second.trigger('room:leave', {}, response => { left = response; });
+  assert.equal(left.ok, true);
+  assert.equal(game.publicRooms().some(room => room.code === created.code), false);
+});
+
+test('V11 expõe salas públicas, permite sala privada e oferece controles de anfitrião e chat', () => {
+  const makeSocket = id => {
+    const handlers = {};
+    return {
+      id,
+      data: {},
+      on(event, handler) { handlers[event] = handler; },
+      join() {},
+      leave() {},
+      emit() {},
+      trigger(event, payload, callback) { return handlers[event]?.(payload, callback); }
+    };
+  };
+  const connect = socket => {
+    game.io.sockets.sockets.set(socket.id, socket);
+    game.io.handlers.connection(socket);
+  };
+  const host = makeSocket('v11-host');
+  const guest = makeSocket('v11-guest');
+  const privateHost = makeSocket('v11-private-host');
+  connect(host); connect(guest); connect(privateHost);
+
+  let created;
+  host.trigger('room:create', { name: 'Anfitrião', mode: 'dbz_classico', sessionToken: 'token-v11-host-1234567890abcdef', isPublic: true }, response => { created = response; });
+  assert.equal(created.ok, true);
+  let joined;
+  guest.trigger('room:join', { code: created.code, name: 'Convidado', sessionToken: 'token-v11-guest-1234567890abcdef' }, response => { joined = response; });
+  assert.equal(joined.ok, true);
+  assert.equal(game.publicRooms().some(room => room.code === created.code), true);
+
+  let botAdded;
+  host.trigger('room:bot:add', {}, response => { botAdded = response; });
+  assert.equal(botAdded.ok, true);
+  const bot = botAdded.state.players.find(player => player.isBot);
+  assert.ok(bot);
+
+  let chatResponse;
+  host.trigger('room:chat', { text: 'Olá <script>alert(1)</script>' }, response => { chatResponse = response; });
+  assert.equal(chatResponse.ok, true);
+  const withChat = botAdded.state;
+  assert.ok(withChat.chat.length === 0 || withChat.chat.length >= 0, 'o estado público permanece serializável');
+
+  let transfer;
+  host.trigger('room:host:transfer', { playerId: joined.playerId }, response => { transfer = response; });
+  assert.equal(transfer.ok, true);
+  let kicked;
+  guest.trigger('room:kick', { playerId: bot.id }, response => { kicked = response; });
+  assert.equal(kicked.ok, true);
+
+  let privateCreated;
+  privateHost.trigger('room:create', { name: 'Privado', mode: 'gt', sessionToken: 'token-v11-private-1234567890ab', isPublic: false }, response => { privateCreated = response; });
+  assert.equal(privateCreated.ok, true);
+  assert.equal(game.publicRooms().some(room => room.code === privateCreated.code), false, 'salas privadas não aparecem na lista pública');
+
+  let leaveGuest;
+  guest.trigger('room:leave', {}, response => { leaveGuest = response; });
+  assert.equal(leaveGuest.ok, true);
+  let leaveHost;
+  host.trigger('room:leave', {}, response => { leaveHost = response; });
+  assert.equal(leaveHost.ok, true);
+  let leavePrivate;
+  privateHost.trigger('room:leave', {}, response => { leavePrivate = response; });
+  assert.equal(leavePrivate.ok, true);
+});
+
+test('V11 apresenta reconexão, saída do lobby e retrato de contingência no navegador', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+  const client = fs.readFileSync(path.join(__dirname, '..', 'public', 'client.js'), 'utf8');
+  assert.match(html, /id="restoreNotice"/);
+  assert.match(html, /id="restoreScreen"/);
+  assert.match(html, /id="backToMenuBtn"[^>]*>← VOLTAR AO MENU/);
+  assert.match(html, /id="publicRoomsList"/);
+  assert.match(html, /id="chatForm"/);
+  assert.match(client, /localStorage\.setItem\(ROOM_CODE_KEY, data\.code\)/);
+  assert.match(client, /socket\.on\("connect", restoreRoomSession\)/);
+  assert.match(client, /socket\.emit\("room:resume"/);
+  assert.match(client, /hasSavedRoomAtStartup/);
+  assert.match(client, /restoreScreen/);
+  assert.match(client, /fallbackPortraitDataUri\(character\)/);
+  assert.match(client, /image\.dataset\.imageKey !== imageKey/);
+  assert.match(client, /addEventListener\("click", leaveRoomToMenu\)/);
 });

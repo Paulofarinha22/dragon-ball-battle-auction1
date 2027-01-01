@@ -1,4 +1,7 @@
 const socket = io();
+const SESSION_TOKEN_KEY = "battleAuctionSessionToken";
+const ROOM_CODE_KEY = "battleAuctionRoomCode";
+let sessionToken = getOrCreateSessionToken();
 let myId = null;
 let currentRoom = null;
 let isHost = false;
@@ -11,8 +14,83 @@ let battleSpeed = 1;
 const $ = id => document.getElementById(id);
 const entry = $("entry"), game = $("game");
 const nameInput = $("playerName");
+let hasSavedRoomAtStartup = false;
+try { hasSavedRoomAtStartup = Boolean(localStorage.getItem(ROOM_CODE_KEY)); } catch { /* armazenamento indisponível */ }
+if (hasSavedRoomAtStartup) {
+  entry.classList.add("hidden");
+  game.classList.add("hidden");
+  $("restoreScreen")?.classList.remove("hidden");
+}
 
-socket.on("connect", () => { myId = socket.id; });
+function getOrCreateSessionToken() {
+  try {
+    let token = localStorage.getItem(SESSION_TOKEN_KEY);
+    if (!token) {
+      token = (window.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`);
+      localStorage.setItem(SESSION_TOKEN_KEY, token);
+    }
+    return token;
+  } catch {
+    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  }
+}
+
+function refreshPublicRooms() {
+  socket.emit("rooms:list", {}, response => {
+    if (response?.ok) renderPublicRooms(response.rooms || []);
+  });
+}
+
+function renderPublicRooms(rooms = []) {
+  const container = $("publicRoomsList");
+  if (!container) return;
+  if (!rooms.length) {
+    container.innerHTML = '<p class="muted">Nenhuma sala pública aberta no momento. Crie uma ou atualize a lista.</p>';
+    return;
+  }
+  container.innerHTML = rooms.map(room => `
+    <div class="public-room-item">
+      <div class="public-room-copy"><strong>${escapeHtml(room.modeLabel || "Sala Dragon Ball")}</strong><small>${escapeHtml(room.hostName || "Anfitrião")} · ${room.playersCount}/${room.maxPlayers} jogadores${room.botsCount ? ` · ${room.botsCount} IA` : ""}</small><span>CÓDIGO ${escapeHtml(room.code)}</span></div>
+      <button type="button" class="secondary public-room-join" data-join-room="${escapeAttribute(room.code)}" ${room.playersCount >= room.maxPlayers ? "disabled" : ""}>ENTRAR</button>
+    </div>`).join("");
+}
+
+function setRestorePending(pending) {
+  ["createBtn", "joinBtn", "refreshRoomsBtn", "roomCode"].forEach(id => {
+    const control = $(id);
+    if (control) control.disabled = Boolean(pending);
+  });
+}
+
+function restoreRoomSession() {
+  let savedCode = "";
+  try { savedCode = localStorage.getItem(ROOM_CODE_KEY) || ""; } catch { /* armazenamento indisponível */ }
+  if (!savedCode) {
+    $("restoreNotice")?.classList.add("hidden");
+    $("restoreScreen")?.classList.add("hidden");
+    entry.classList.remove("hidden");
+    setRestorePending(false);
+    return refreshPublicRooms();
+  }
+  if (!currentRoom) {
+    $("restoreNotice")?.classList.remove("hidden");
+    setRestorePending(true);
+  }
+  socket.emit("room:resume", { code: savedCode, sessionToken }, response => {
+    if (!response?.ok) {
+      try { localStorage.removeItem(ROOM_CODE_KEY); } catch { /* armazenamento indisponível */ }
+      leaveRoomUi();
+      setRestorePending(false);
+      showError("Sua sala anterior não pôde ser recuperada. " + (response?.error || "Crie ou entre em outra sala."));
+      return;
+    }
+    enterRoom(response);
+    if (response.battleEvent) startArenaAnimation(response.battleEvent);
+  });
+}
+
+socket.on("connect", restoreRoomSession);
+socket.on("rooms:update", renderPublicRooms);
 
 function showError(message, target = "entryError") {
   $(target).textContent = message || "";
@@ -20,11 +98,26 @@ function showError(message, target = "entryError") {
 
 function enterRoom(data) {
   currentRoom = data.state;
+  myId = data.playerId || myId;
+  $("restoreScreen")?.classList.add("hidden");
+  $("restoreNotice")?.classList.add("hidden");
+  setRestorePending(false);
+  try {
+    if (data.sessionToken) sessionToken = data.sessionToken;
+    localStorage.setItem(SESSION_TOKEN_KEY, sessionToken);
+    localStorage.setItem(ROOM_CODE_KEY, data.code);
+    localStorage.setItem("battleAuctionPlayerName", nameInput.value || "Guerreiro");
+  } catch { /* sessão continua funcionando nesta aba */ }
   $("roomCodeLabel").textContent = data.code;
   entry.classList.add("hidden");
   game.classList.remove("hidden");
   render(data.state);
 }
+
+try {
+  const savedName = localStorage.getItem("battleAuctionPlayerName");
+  if (savedName) nameInput.value = savedName;
+} catch { /* armazenamento indisponível */ }
 
 function updateRoomModeDescription() {
   const descriptions = {
@@ -40,7 +133,7 @@ updateRoomModeDescription();
 
 function createRoom() {
   showError("");
-  socket.emit("room:create", { name: nameInput.value, mode: $("roomMode").value }, response => {
+  socket.emit("room:create", { name: nameInput.value, mode: $("roomMode").value, sessionToken, isPublic: $("isPublicRoom").checked }, response => {
     if (!response?.ok) return showError(response?.error || "Não foi possível criar a sala.");
     enterRoom(response);
   });
@@ -48,7 +141,7 @@ function createRoom() {
 
 function joinRoom() {
   showError("");
-  socket.emit("room:join", { name: nameInput.value, code: $("roomCode").value }, response => {
+  socket.emit("room:join", { name: nameInput.value, code: $("roomCode").value, sessionToken }, response => {
     if (!response?.ok) return showError(response?.error || "Não foi possível entrar.");
     enterRoom(response);
   });
@@ -58,6 +151,72 @@ $("createBtn").addEventListener("click", createRoom);
 $("joinBtn").addEventListener("click", joinRoom);
 $("roomCode").addEventListener("keydown", event => { if (event.key === "Enter") joinRoom(); });
 $("playerName").addEventListener("keydown", event => { if (event.key === "Enter") createRoom(); });
+$("refreshRoomsBtn").addEventListener("click", refreshPublicRooms);
+$("publicRoomsList").addEventListener("click", event => {
+  const button = event.target.closest("[data-join-room]");
+  if (!button || button.disabled) return;
+  $("roomCode").value = button.dataset.joinRoom;
+  joinRoom();
+});
+$("addBotBtn").addEventListener("click", () => {
+  socket.emit("room:bot:add", {}, response => {
+    if (!response?.ok) showError(response?.error || "Não foi possível adicionar uma IA.", "entryError");
+  });
+});
+$("playerList").addEventListener("click", event => {
+  const promote = event.target.closest("[data-promote-id]");
+  const kick = event.target.closest("[data-kick-id]");
+  if (promote) {
+    socket.emit("room:host:transfer", { playerId: promote.dataset.promoteId }, response => {
+      if (!response?.ok) showError(response?.error || "Não foi possível transferir a liderança.", "entryError");
+    });
+  } else if (kick) {
+    const targetName = kick.dataset.playerName || "este jogador";
+    if (!window.confirm(`Remover ${targetName} da sala?`)) return;
+    socket.emit("room:kick", { playerId: kick.dataset.kickId }, response => {
+      if (!response?.ok) showError(response?.error || "Não foi possível remover o jogador.", "entryError");
+    });
+  }
+});
+
+$("chatForm").addEventListener("submit", event => {
+  event.preventDefault();
+  const message = $("chatInput").value.trim();
+  if (!message) return;
+  socket.emit("room:chat", { text: message }, response => {
+    if (!response?.ok) showError(response?.error || "Não foi possível enviar a mensagem.", "entryError");
+    else $("chatInput").value = "";
+  });
+});
+
+function renderChat(messages = []) {
+  const container = $("chatMessages");
+  if (!container) return;
+  if (!messages.length) {
+    container.innerHTML = '<p class="muted">As mensagens da sala aparecerão aqui.</p>';
+    return;
+  }
+  container.innerHTML = messages.slice(-30).map(message => `
+    <div class="chat-message"><div><strong>${escapeHtml(message.name || "Jogador")}</strong>${message.isHost ? '<span class="chat-host-tag">HOST</span>' : ""}<small>${new Date(message.timestamp || Date.now()).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</small></div><p>${escapeHtml(message.text || "")}</p></div>`).join("");
+  container.scrollTop = container.scrollHeight;
+}
+
+socket.on("room:chat", message => {
+  if (!currentRoom) return;
+  currentRoom.chat ||= [];
+  currentRoom.chat.push(message);
+  currentRoom.chat = currentRoom.chat.slice(-30);
+  renderChat(currentRoom.chat);
+});
+
+socket.on("room:removed", data => {
+  leaveRoomUi();
+  showError(data?.message || "Você foi removido da sala.");
+});
+
+setInterval(() => {
+  if (currentRoom && socket.connected) socket.emit("presence:heartbeat");
+}, 30000);
 
 $("copyCodeBtn").addEventListener("click", async () => {
   try {
@@ -144,22 +303,31 @@ socket.on("room:update", state => {
   render(state);
 });
 
-$("returnMenuBtn").addEventListener("click", () => {
-  const resetToMenu = () => {
-    stopArenaAnimation();
-    currentRoom = null;
-    selectedTeamIndex = null;
-    game.classList.add("hidden");
-    entry.classList.remove("hidden");
-    showError("");
-    showError("", "entryError");
-    nameInput.focus();
-  };
+function leaveRoomUi() {
+  stopArenaAnimation();
+  currentRoom = null;
+  myId = null;
+  selectedTeamIndex = null;
+  setRestorePending(false);
+  try { localStorage.removeItem(ROOM_CODE_KEY); } catch { /* armazenamento indisponível */ }
+  game.classList.add("hidden");
+  $("restoreScreen")?.classList.add("hidden");
+  entry.classList.remove("hidden");
+  showError("");
+  showError("", "entryError");
+  refreshPublicRooms();
+  nameInput.focus();
+}
+
+function leaveRoomToMenu() {
   socket.emit("room:leave", {}, response => {
     if (!response?.ok) return showError(response?.error || "Não foi possível voltar ao menu.", "entryError");
-    resetToMenu();
+    leaveRoomUi();
   });
-});
+}
+
+$("backToMenuBtn").addEventListener("click", leaveRoomToMenu);
+$("returnMenuBtn").addEventListener("click", leaveRoomToMenu);
 
 socket.on("battle:arena:start", data => startArenaAnimation(data));
 socket.on("battle:arena:end", event => finishArenaAnimation(event));
@@ -202,14 +370,17 @@ function render(state) {
 
   $("playerList").innerHTML = state.players.map(player => `
     <div class="player-item">
-      <div class="avatar">${escapeHtml(player.name.slice(0, 1).toUpperCase())}</div>
-      <div><strong>${escapeHtml(player.name)}</strong><small>${player.credits} créditos · ${player.team.length}/5 guerreiros · ${player.skipsRemaining} passes</small></div>
+      <div class="avatar ${player.isBot ? "bot-avatar" : ""}">${player.isBot ? "IA" : escapeHtml(player.name.slice(0, 1).toUpperCase())}</div>
+      <div class="player-main"><strong>${escapeHtml(player.name)}</strong><small>${player.credits} créditos · ${player.team.length}/5 guerreiros · ${player.isBot ? "ADVERSÁRIO IA" : !player.isOnline ? "DESCONECTADO · VAGA RESERVADA" : player.isIdle ? "POSSIVELMENTE INATIVO" : "CONECTADO"}</small></div>
       ${player.isHost ? '<span class="host">HOST</span>' : ""}
+      ${isHost && !player.isHost && !player.isBot && state.phase === "lobby" ? `<div class="player-admin-actions">${player.isOnline ? `<button type="button" class="mini-action" data-promote-id="${escapeAttribute(player.id)}">TORNAR HOST</button>` : ""}<button type="button" class="mini-action danger-action" data-kick-id="${escapeAttribute(player.id)}" data-player-name="${escapeAttribute(player.name)}">REMOVER</button></div>` : ""}
+      ${isHost && player.isBot && state.phase === "lobby" ? `<button type="button" class="mini-action danger-action" data-kick-id="${escapeAttribute(player.id)}" data-player-name="${escapeAttribute(player.name)}">REMOVER IA</button>` : ""}
     </div>`).join("");
 
   $("sidePlayers").innerHTML = state.players.map(player => `
-    <div class="side-player"><strong>${escapeHtml(player.name)}</strong><span>${player.credits} CR · ${escapeHtml(player.strategyLabel || "SEM ESTRATÉGIA")}</span></div>`).join("");
+    <div class="side-player"><strong>${escapeHtml(player.name)}${player.isBot ? " · IA" : player.isOnline ? "" : " · OFFLINE"}</strong><span>${player.credits} CR · ${escapeHtml(player.strategyLabel || "SEM ESTRATÉGIA")}</span></div>`).join("");
   $("activityLog").innerHTML = state.log.slice().reverse().map(line => `<p>${escapeHtml(line)}</p>`).join("");
+  renderChat(state.chat || []);
 
   ["lobbyPanel", "auctionPanel", "intermissionPanel", "strategyPanel", "battlePanel", "resultPanel"].forEach(id => $(id).classList.add("hidden"));
   if (state.phase === "lobby") {
@@ -217,6 +388,10 @@ function render(state) {
     $("startAuctionBtn").classList.toggle("hidden", !isHost);
     $("startAuctionBtn").disabled = state.players.length < 2;
     $("waitingHost").classList.toggle("hidden", isHost);
+    $("backToMenuBtn").classList.remove("hidden");
+    $("addBotBtn").classList.toggle("hidden", !isHost);
+    $("addBotBtn").disabled = state.players.length >= 10;
+    $("addBotBtn").textContent = state.players.length >= 10 ? "SALA LOTADA" : "+ ADICIONAR IA";
   } else if (state.phase === "auction") {
     $("auctionPanel").classList.remove("hidden");
     renderAuction(state);
@@ -233,11 +408,21 @@ function render(state) {
     renderResult(state);
   }
 
+  if (state.phase !== "lobby") {
+    $("backToMenuBtn").classList.add("hidden");
+    $("addBotBtn").classList.add("hidden");
+  }
   renderTeams(state);
 }
 
 function characterInitials(character) {
   return String(character?.name || "DB").split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join("").toUpperCase() || "DB";
+}
+
+function fallbackPortraitDataUri(character) {
+  const initials = characterInitials(character).replace(/[<>&"']/g, "") || "DB";
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 300"><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#12395f"/><stop offset="1" stop-color="#e28a2d"/></linearGradient></defs><rect width="240" height="300" rx="26" fill="url(#bg)"/><circle cx="120" cy="112" r="82" fill="#ffffff" opacity=".12"/><path d="M37 278c8-66 36-99 83-99s75 33 83 99" fill="#0b2038"/><circle cx="120" cy="116" r="49" fill="#203d5c" stroke="#f5d28a" stroke-width="5"/><path d="M70 105l25-47 28 25 20-37 28 55-29-12-18 11-24-9z" fill="#132238" stroke="#f5d28a" stroke-width="4"/><text x="120" y="270" text-anchor="middle" font-family="Arial,sans-serif" font-size="34" font-weight="800" fill="#fff">${initials}</text></svg>`;
+  return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
 }
 
 function characterPortraitMarkup(character, className, alt = "") {
@@ -261,21 +446,33 @@ function renderAuction(state) {
 
   const image = $("auctionImage");
   const fallback = $("auctionImageFallback");
-  fallback.hidden = Boolean(character.image || character.fallbackImage);
-  image.hidden = !(character.image || character.fallbackImage);
-  image.onerror = () => {
-    if (!image.dataset.fallbackAttempted && character.fallbackImage && image.src !== character.fallbackImage) {
-      image.dataset.fallbackAttempted = "1";
-      image.src = character.fallbackImage;
-      return;
-    }
+  const emergencyPortrait = fallbackPortraitDataUri(character);
+  const imageSources = [...new Set([character.image, character.fallbackImage, emergencyPortrait].filter(Boolean))];
+  const imageKey = `${character.id || character.name}|${imageSources.join("|")}`;
+  fallback.textContent = characterInitials(character);
+  image.alt = `Imagem de ${character.name}`;
+  // Atualizações de lance não devem reiniciar o download do mesmo retrato.
+  // Só trocamos a imagem quando o personagem do leilão realmente muda.
+  if (image.dataset.imageKey !== imageKey) {
+    image.dataset.imageKey = imageKey;
     image.hidden = true;
     fallback.hidden = false;
-  };
-  image.dataset.fallbackAttempted = "";
-  if (character.image || character.fallbackImage) image.src = character.image || character.fallbackImage;
-  else image.removeAttribute("src");
-  image.alt = `Imagem de ${character.name}`;
+    let sourceIndex = 0;
+    image.onload = () => {
+      image.hidden = false;
+      fallback.hidden = true;
+    };
+    image.onerror = () => {
+      sourceIndex += 1;
+      if (sourceIndex < imageSources.length) {
+        image.src = imageSources[sourceIndex];
+        return;
+      }
+      image.hidden = true;
+      fallback.hidden = false;
+    };
+    image.src = imageSources[0];
+  }
 
   const stats = character.stats || {};
   $("auctionStats").innerHTML = [
@@ -297,12 +494,12 @@ function renderAuction(state) {
 
   const votes = auction.passVotes || [];
   const hasVoted = votes.includes(myId);
-  const canPass = Boolean(me && me.skipsRemaining > 0 && me.team.length < 5 && !auction.highestBidder);
+  const canPass = Boolean(me && me.team.length < 5 && !auction.highestBidder);
   $("passBtn").disabled = !canPass;
   $("passBtn").textContent = hasVoted ? "RETIRAR MEU VOTO" : "PASSAR PERSONAGEM";
   $("passStatus").textContent = auction.highestBidder
     ? "Votação encerrada: já existe um lance."
-    : `Votos para pular: ${auction.passVoteCount || 0}/${auction.passEligibleCount || 0} · Você tem ${me?.skipsRemaining ?? 0} passes.`;
+    : `Votos para pular: ${auction.passVoteCount || 0}/${auction.passEligibleCount || 0} · Passes ilimitados; é necessária unanimidade.`;
 
   if (timerInterval) clearInterval(timerInterval);
   const updateTimer = () => {
@@ -616,6 +813,13 @@ function startArenaAnimation(data) {
   renderBattleSide("battleTeamRight", data.right, 1);
   $("battleArena").classList.add("arena-active");
   document.querySelectorAll("[data-battle-speed]").forEach(button => button.classList.toggle("selected", Number(button.dataset.battleSpeed) === battleSpeed));
+  const stepDelay = Number(data.turnDelayMs) || 900;
+  const elapsedTurns = Math.min((data.turns || []).length, Math.floor(Math.max(0, Number(data.elapsedMs) || 0) / stepDelay));
+  for (let index = 0; index < elapsedTurns; index += 1) {
+    const turn = data.turns[index];
+    activeArena.index = index + 1;
+    applyBattleTurn(turn);
+  }
   scheduleArenaStep();
 }
 
