@@ -735,3 +735,5 @@ body::after{height:clamp(70px,17vh,160px);background:#cf8a55;opacity:.6;clip-pat
 .primary{background:#ff8a00;color:#10213f;border:2px solid #10213f;box-shadow:0 3px 0 #10213f}
 .primary:active:not(:disabled){transform:translateY(2px);box-shadow:0 1px 0 #10213f}
 .secondary{background:#1746a2;color:#fff;border:2px solid #10213f}
+.topbar .online{margin-left:auto}
+.sound-btn{margin-left:12px;padding:6px 10px;border:2px solid #10213f;border-radius:999px;background:#fff;color:#10213f;font:700 11px Roboto,sans-serif;cursor:pointer}
