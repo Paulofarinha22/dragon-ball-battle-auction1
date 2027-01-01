@@ -717,3 +717,21 @@ input:focus,.room-mode-select:focus{border-color:#287ac0;box-shadow:0 0 0 3px rg
 .chat-panel .chat-message.pop{animation:chat-pop .25s ease-out}
 @keyframes chat-pop{from{transform:scale(.7);opacity:0}}
 @media(prefers-reduced-motion:reduce){.chat-panel .chat-message.pop{animation:none}}
+
+/* Tema DBZ: céu, mesas rochosas e as cores do uniforme de treino */
+:root{--bg:#dff1ff;--text:#10213f;--muted:#45566f;--line:#c3cfe0;--orange:#c2570a;--orange2:#a64b08;--blue:#1746a2}
+body{background-color:#dff1ff;background-image:radial-gradient(ellipse 220px 46px at 14% 20%,#fff 40%,transparent 72%),radial-gradient(ellipse 300px 54px at 84% 34%,#ffffffd0 40%,transparent 72%),linear-gradient(#a9dcff,#dff1ff 55%,#fbf1de);background-attachment:fixed}
+body::before,body::after{content:"";position:fixed;left:0;right:0;bottom:0;z-index:-1;pointer-events:none}
+body::before{height:clamp(110px,28vh,260px);background:#e9bd8c;opacity:.55;clip-path:polygon(0 70%,12% 68%,15% 30%,22% 30%,25% 75%,44% 80%,48% 45%,53% 45%,57% 82%,88% 62%,91% 15%,96% 15%,100% 55%,100% 100%,0 100%)}
+body::after{height:clamp(70px,17vh,160px);background:#cf8a55;opacity:.6;clip-path:polygon(0 55%,5% 55%,8% 15%,14% 15%,18% 70%,34% 82%,62% 85%,66% 55%,72% 58%,75% 25%,82% 25%,86% 72%,100% 60%,100% 100%,0 100%)}
+.topbar{background:#ff8a00;border-bottom:6px solid #1746a2}
+.topbar .brand strong,.topbar .brand small,.topbar .online{color:#10213f;text-shadow:none}
+.topbar .dragon{color:#10213f;text-shadow:2px 2px 0 #ffd25a}
+.topbar .online .dot{color:#fff}
+.hero h1,.section-head h2{font-family:"Russo One",Orbitron,sans-serif}
+.hero h1 em{background:none;color:#ff8a00;-webkit-text-fill-color:#ff8a00;text-shadow:3px 3px 0 #10213f}
+.panel:not(.chat-panel),.join-card{border:2px solid #10213f;border-top:6px solid #ff8a00;box-shadow:4px 4px 0 #10213f2e}
+.bid-box{border:2px solid #10213f}
+.primary{background:#ff8a00;color:#10213f;border:2px solid #10213f;box-shadow:0 3px 0 #10213f}
+.primary:active:not(:disabled){transform:translateY(2px);box-shadow:0 1px 0 #10213f}
+.secondary{background:#1746a2;color:#fff;border:2px solid #10213f}
