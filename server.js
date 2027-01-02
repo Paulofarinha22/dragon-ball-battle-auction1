@@ -948,8 +948,10 @@ function publicRoom(room) {
       const nextEvent = room.battle.currentEvent || room.battle.events[room.battle.index] || room.battle.events[room.battle.index - 1] || null;
       return {
         completed: room.battle.completed,
-        current: room.battle.index,
+        current: room.battle.completed,
         total: room.battle.events.length,
+        activeMatches: room.battle.activeMatches?.size || 0,
+        parallelMatches: room.battle.activeMatches?.size || 0,
         format: room.battle.format,
         stage: nextEvent?.stage || (room.phase === "finished" ? "finished" : "preparing"),
         roundNumber: nextEvent?.roundNumber || 1,
