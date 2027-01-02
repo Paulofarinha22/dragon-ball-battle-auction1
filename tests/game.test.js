@@ -403,6 +403,7 @@ test('payload de confronto mantém informações para retomar a animação após
   assert.equal(payload.turns.length, 1);
   assert.equal(payload.left.id, 'A');
   assert.equal(payload.turnDelayMs, 900);
+  assert.equal(payload.matchIntroMs, 2400);
 });
 
 
@@ -718,7 +719,7 @@ test('interface V12 remove modos e apresenta mercado e chamada central', () => {
   assert.match(html, /id="marketReadyBtn"/);
   assert.doesNotMatch(html, /id="roomMode"/);
   assert.match(html, /id="battleMatchIntro"/);
-  assert.match(client, /socket\.on\("market:respond"/);
+  assert.match(client, /socket\.emit\("market:respond"/);
   assert.match(client, /function renderMarketTargets/);
   assert.match(client, /function showBattleMatchIntro/);
   assert.doesNotMatch(client, /\$\("battleBtn"\)\.addEventListener/);
