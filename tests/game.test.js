@@ -637,3 +637,21 @@ test('V12 usa o catálogo unificado e limita o leilão a cinco personagens por j
   assert.equal(game.MARKET_DURATION_MS, 300000);
   assert.equal(game.MATCH_INTRO_MS, 2400);
 });
+
+
+test('V12 distribui personagens restantes para completar equipes', () => {
+  const players = new Map([
+    ['a', { id: 'a', name: 'A', team: [{ id: 'a1' }, { id: 'a2' }, { id: 'a3' }] }],
+    ['b', { id: 'b', name: 'B', team: [{ id: 'b1' }, { id: 'b2' }, { id: 'b3' }] }]
+  ]);
+  const room = {
+    players,
+    auctionDiscarded: [1, 2, 3, 4].map(n => ({ id: `extra-${n}`, name: `Extra ${n}` })),
+    log: []
+  };
+  assert.equal(game.completeTeamsRandomly(room), true);
+  assert.deepEqual([...players.values()].map(player => player.team.length), [5, 5]);
+  const allIds = [...players.values()].flatMap(player => player.team.map(character => character.id));
+  assert.equal(new Set(allIds).size, 10);
+  assert.equal(allIds.filter(id => String(id).startsWith('extra-')).length, 4);
+});
