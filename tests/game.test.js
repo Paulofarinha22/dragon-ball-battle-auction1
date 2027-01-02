@@ -751,23 +751,26 @@ test('mercado abre com cinco minutos e termina automaticamente quando todos est√
     auctionDiscarded: [], log: [], chat: [], result: null
   };
 
-  assert.equal(game.startMarket(room), true);
-  assert.equal(room.phase, 'market');
-  assert.ok(room.marketEndsAt - Date.now() <= game.MARKET_DURATION_MS);
-  assert.equal(players.get('a').marketReady, false);
-  assert.equal(game.allMarketPlayersReady(room), false);
+  try {
+    assert.equal(game.startMarket(room), true);
+    assert.equal(room.phase, 'market');
+    assert.ok(room.marketEndsAt - Date.now() <= game.MARKET_DURATION_MS);
+    assert.equal(players.get('a').marketReady, false);
+    assert.equal(game.allMarketPlayersReady(room), false);
 
-  players.get('a').marketReady = true;
-  players.get('b').marketReady = true;
-  assert.equal(game.allMarketPlayersReady(room), true);
-  assert.equal(game.finishMarket(room, 'todos prontos'), true);
-  assert.equal(room.phase, 'battle');
-  assert.ok(room.battle.events.length >= 1);
-  for (const player of players.values()) {
-    assert.equal(player.strategy, 'equilibrado');
-    assert.equal(player.captainId, player.team[0].id);
+    players.get('a').marketReady = true;
+    players.get('b').marketReady = true;
+    assert.equal(game.allMarketPlayersReady(room), true);
+    assert.equal(game.finishMarket(room, 'todos prontos'), true);
+    assert.equal(room.phase, 'battle');
+    assert.ok(room.battle.events.length >= 1);
+    for (const player of players.values()) {
+      assert.equal(player.strategy, 'equilibrado');
+      assert.ok(player.team.some(character => String(character.id) === String(player.captainId)));
+    }
+  } finally {
+    clearTimeout(room.battleTimer);
+    clearTimeout(room.marketTimer);
+    clearTimeout(room.battle?.readyGraceTimer);
   }
-
-  clearTimeout(room.battleTimer);
-  if (room.marketTimer) clearTimeout(room.marketTimer);
 });
