@@ -725,3 +725,44 @@ test('interface V12 remove modos e apresenta mercado e chamada central', () => {
   assert.match(css, /\.battle-match-intro/);
   assert.match(css, /backdrop-filter:blur\(10px\)/);
 });
+
+
+test('mercado abre com cinco minutos e termina automaticamente quando todos estão prontos', () => {
+  const makePlayer = id => {
+    const team = [1, 2, 3, 4, 5].map(n => ({
+      id: `${id}-${n}`,
+      name: `${id.toUpperCase()} ${n}`,
+      form: 'Forma base',
+      stats: game.makeStats(`${id}-${n}`, `${id}-${n}`, '', '', '1000')
+    }));
+    return {
+      id, name: id.toUpperCase(), isBot: false, online: true, marketReady: false,
+      team, credits: 0, captainId: team[0].id, strategy: 'equilibrado',
+      lastActivityAt: Date.now(), lastHeartbeatAt: Date.now()
+    };
+  };
+  const players = new Map([['a', makePlayer('a')], ['b', makePlayer('b')]]);
+  const room = {
+    code: 'MKT001', mode: 'all', isPublic: false, hostId: 'a',
+    phase: 'intermission', players, marketProposals: [], marketTimer: null,
+    timer: null, botTimer: null, battleTimer: null, prepTimer: null,
+    auction: null, auctionIndex: 0, auctionOrder: [], auctionReserve: [],
+    auctionDiscarded: [], log: [], chat: [], result: null
+  };
+
+  assert.equal(game.startMarket(room), true);
+  assert.equal(room.phase, 'market');
+  assert.ok(room.marketEndsAt - Date.now() <= game.MARKET_DURATION_MS);
+  assert.equal(players.get('a').marketReady, false);
+  assert.equal(game.allMarketPlayersReady(room), false);
+
+  players.get('a').marketReady = true;
+  players.get('b').marketReady = true;
+  assert.equal(game.allMarketPlayersReady(room), true);
+  assert.equal(game.finishMarket(room, 'todos prontos'), true);
+  assert.equal(room.phase, 'battle');
+  assert.ok(room.battle.events.length >= 1);
+
+  clearTimeout(room.battleTimer);
+  if (room.marketTimer) clearTimeout(room.marketTimer);
+});
