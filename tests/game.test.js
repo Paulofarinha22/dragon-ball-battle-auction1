@@ -816,8 +816,9 @@ test('V13 cada confronto termina de forma independente, mas a rodada só avança
   const second = makeEvent(2, 'c', 'd');
   const makeMatch = event => ({ event, finished: false, readyPlayers: new Set(), watchdog: null, readyGraceTimer: null });
   const room = {
-    code: 'PARALELO', isPublic: false, phase: 'battle', log: [],
-    players: new Map(['a', 'b', 'c', 'd'].map(id => [id, { id, name: id, isBot: true, online: true }])),
+    code: 'PARALELO', mode: 'all', isPublic: false, phase: 'battle', log: [], chat: [],
+    auctionIndex: 0, auctionOrder: [], marketProposals: [],
+    players: new Map(['a', 'b', 'c', 'd'].map(id => [id, { id, name: id, isBot: true, online: true, team: [], credits: 0 }])),
     battle: {
       events: [first, second], results: [], format: 'liga', index: 2, completed: 0,
       activeMatches: new Map([[1, makeMatch(first)], [2, makeMatch(second)]]),
