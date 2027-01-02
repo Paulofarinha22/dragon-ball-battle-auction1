@@ -6,6 +6,7 @@ on:
       - main
       - v11.1-quality-pass
       - v12-universe-market
+      - v13-simultaneous-rounds
   pull_request:
     branches:
       - main
