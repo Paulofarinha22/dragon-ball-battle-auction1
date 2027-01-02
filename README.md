@@ -1,6 +1,6 @@
-# Dragon Ball: Battle Auction — versão 11.1.0
+# Dragon Ball: Battle Auction — versão 12.0.0
 
-Jogo multiplayer de leilão de personagens para navegador. Os jogadores disputam personagens com lances alternados, montam equipes de cinco lutadores e se enfrentam em uma auto-batalha estratégica 5 contra 5. A versão 11 mantém o combate automático estratégico, revisa a separação entre DBZ Clássico, GT e Super e adiciona salas públicas, reconexão por sessão, bots de treinamento, chat e ferramentas de anfitrião.
+Jogo multiplayer de leilão e troca de personagens para navegador. O catálogo unificado combina personagens válidos de Dragon Ball Z, filmes, GT e Super. Cada jogador disputa cinco personagens no leilão, completa vagas restantes por sorteio, negocia no mercado por até cinco minutos e participa de auto-batalhas estratégicas 5 contra 5. A versão 12 mantém salas públicas, reconexão por sessão, bots de treinamento, chat, ferramentas de anfitrião, liga e duelo 1×1.
 
 ## Requisitos
 
@@ -176,3 +176,15 @@ A sessão do navegador fica identificada por token local e a sala é recuperada 
 - O anfitrião desconectado cede temporariamente a liderança após 8 segundos; ao retornar, recupera a liderança somente se não tiver ocorrido transferência manual.
 - Os testes de chat verificam o texto armazenado e o escape na interface, sem asserções tautológicas.
 - GitHub Actions executa a suíte com Node.js 20 em pushes e pull requests.
+
+
+## Versão 12.0.0 — universo completo e mercado de trocas
+
+- Removida a escolha de modos nas salas: o leilão usa um único catálogo com personagens válidos de Z, filmes, GT e Super. A classificação interna ainda evita misturar formas de continuidades diferentes.
+- O leilão apresenta exatamente cinco personagens por participante.
+- Personagens sem comprador ou pulados são reunidos e distribuídos aleatoriamente para preencher todas as vagas restantes.
+- Após o leilão, abre um mercado com duração máxima de cinco minutos.
+- Propostas de troca são individuais e 1 por 1; o destinatário pode aceitar ou recusar, e o remetente pode cancelar.
+- Personagens envolvidos em propostas pendentes ficam reservados para impedir negociações duplicadas.
+- Capitão, estratégia e formação são definidos durante o mercado. Cada pessoa marca PRONTO quando termina; a partida começa quando todos confirmam ou o tempo acaba.
+- Antes de cada confronto, um cartão central desfocado anuncia os dois participantes. A comemoração do resultado usa o mesmo cartão.
