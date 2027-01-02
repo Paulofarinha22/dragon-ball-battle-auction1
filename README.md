@@ -1,4 +1,4 @@
-# Dragon Ball: Battle Auction — versão 13.0.0
+# Dragon Ball: Battle Auction — versão 14.0.0
 
 Jogo multiplayer de leilão e troca de personagens para navegador. O catálogo unificado combina personagens válidos de Dragon Ball Z, filmes, GT e Super. Cada jogador disputa cinco personagens no leilão, completa vagas restantes por sorteio, negocia no mercado por até cinco minutos e participa de auto-batalhas estratégicas 5 contra 5. A versão 13 mantém salas públicas, reconexão por sessão, bots de treinamento, chat, ferramentas de anfitrião, liga e duelo 1×1.
 
@@ -43,12 +43,12 @@ O servidor tenta obter personagens e transformações da Dragon Ball API e compl
 
 ## Leilão
 
-- Cada jogador começa com 100 créditos e pode ter até cinco personagens.
+- Cada jogador começa com 100 créditos e pode ter até cinco personagens. O leilão oferece um catálogo fixo de 24 personagens no duelo 1×1 e 52 personagens na liga (três ou mais participantes). Os personagens são selecionados aleatoriamente do catálogo unificado, sem repetição dentro da mesma sala.
 - Os lances podem aumentar 1, 5 ou 10 créditos.
 - Depois de dar um lance, o jogador precisa aguardar outro participante dar um lance antes de cobrir novamente.
 - O primeiro lance de cada personagem começa em 1 crédito.
 - Os passes são ilimitados. Um personagem só é pulado quando todos os jogadores elegíveis conectados concordam.
-- Se necessário, o sistema acrescenta novas rodadas para completar todas as equipes.
+- Ao terminar o catálogo, personagens não arrematados ou pulados são distribuídos aleatoriamente para completar as equipes.
 - Depois do leilão, cada jogador escolhe uma estratégia e pode trocar manualmente os papéis dos cinco integrantes.
 
 ## Auto-batalha estratégica 5 × 5
