@@ -655,3 +655,23 @@ test('V12 distribui personagens restantes para completar equipes', () => {
   assert.equal(new Set(allIds).size, 10);
   assert.equal(allIds.filter(id => String(id).startsWith('extra-')).length, 4);
 });
+
+
+test('proposta aceita troca somente depois da confirmação do destinatário', () => {
+  const makeTeam = (prefix, names) => names.map((name, index) => ({ id: `${prefix}-${index}`, name }));
+  const from = { id: 'from', name: 'Jogador A', isBot: false, online: true, marketReady: false, team: makeTeam('a', ['Freeza', 'Goku', 'Piccolo', 'Cell', 'Gohan']) };
+  const to = { id: 'to', name: 'Jogador B', isBot: false, online: true, marketReady: false, team: makeTeam('b', ['Vegeta', 'Trunks', 'Broly', 'Kuririn', 'Android 18']) };
+  const room = { phase: 'market', players: new Map([[from.id, from], [to.id, to]]), marketProposals: [] };
+  const proposal = game.createMarketProposal(room, from.id, to.id, 'a-0', 'b-0');
+  assert.equal(proposal.ok, true);
+  assert.equal(proposal.proposal.offeredCharacterName, 'Freeza');
+  assert.equal(proposal.proposal.requestedCharacterName, 'Vegeta');
+  const duplicateUse = game.createMarketProposal(room, from.id, to.id, 'a-0', 'b-1');
+  assert.equal(duplicateUse.ok, false);
+  const wrongResponder = game.resolveMarketProposal(room, from.id, proposal.proposal.id, 'accept');
+  assert.equal(wrongResponder.ok, false);
+  const accepted = game.resolveMarketProposal(room, to.id, proposal.proposal.id, 'accept');
+  assert.equal(accepted.ok, true);
+  assert.equal(from.team[0].name, 'Vegeta');
+  assert.equal(to.team[0].name, 'Freeza');
+});
