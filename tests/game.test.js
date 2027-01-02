@@ -803,3 +803,34 @@ test('V13 mantém a velocidade padrão do combate em 2x', () => {
   const client = fs.readFileSync(path.join(__dirname, '..', 'public', 'client.js'), 'utf8');
   assert.match(client, /let battleSpeed = 2;/);
 });
+
+
+test('V13 cada confronto termina de forma independente, mas a rodada só avança quando todos terminam', () => {
+  const makeEvent = (matchNumber, left, right) => ({
+    matchNumber, stage: 'liga', roundNumber: 1, totalRounds: 3,
+    left: { id: left, name: left }, right: { id: right, name: right },
+    winnerId: left, finalTeamA: [], finalTeamB: [], score: '5 × 2',
+    text: `${left} venceu ${right}`, standingsAfter: [{ id: left }, { id: right }]
+  });
+  const first = makeEvent(1, 'a', 'b');
+  const second = makeEvent(2, 'c', 'd');
+  const makeMatch = event => ({ event, finished: false, readyPlayers: new Set(), watchdog: null, readyGraceTimer: null });
+  const room = {
+    code: 'PARALELO', isPublic: false, phase: 'battle', log: [],
+    players: new Map(['a', 'b', 'c', 'd'].map(id => [id, { id, name: id, isBot: true, online: true }])),
+    battle: {
+      events: [first, second], results: [], format: 'liga', index: 2, completed: 0,
+      activeMatches: new Map([[1, makeMatch(first)], [2, makeMatch(second)]]),
+      batchMatchNumbers: [1, 2], batchCompleted: 0, liveStandings: [], liveStandingsMatchNumber: 0
+    }
+  };
+  assert.equal(game.finishBattleMatch(room, 1), true);
+  assert.equal(room.battle.activeMatches.size, 2, 'o outro combate continua em andamento');
+  assert.equal(room.battle.completed, 1);
+  assert.equal(room.battleTimer, undefined, 'a próxima rodada ainda não foi agendada');
+  assert.equal(game.finishBattleMatch(room, 2), true);
+  assert.equal(room.battle.activeMatches.size, 0);
+  assert.equal(room.battle.completed, 2);
+  assert.equal(room.battle.liveStandingsMatchNumber, 2);
+  clearTimeout(room.battleTimer);
+});
