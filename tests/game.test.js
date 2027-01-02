@@ -891,7 +891,7 @@ test('V15 mantém o sorteio final quando ainda existe equipe incompleta', () => 
     marketTimer: null, timer: null, botTimer: null, prepTimer: null,
     auction: null, auctionIndex: 2,
     auctionOrder: [{ id: 'next', name: 'Próximo personagem' }],
-    auctionReserve: [], auctionDiscarded: []
+    auctionReserve: [], auctionDiscarded: [], log: [], chat: [], result: null
   };
   game.startNextAuction(room);
   assert.equal(room.phase, 'auction', 'o leilão deve continuar enquanto faltar vaga');
