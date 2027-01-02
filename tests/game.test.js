@@ -774,3 +774,32 @@ test('mercado abre com cinco minutos e termina automaticamente quando todos est�
     clearTimeout(room.battle?.readyGraceTimer);
   }
 });
+
+
+test('V13 agrupa os confrontos da mesma rodada para execução simultânea', () => {
+  const events = [
+    { matchNumber: 1, stage: 'liga', roundNumber: 1 },
+    { matchNumber: 2, stage: 'liga', roundNumber: 1 },
+    { matchNumber: 3, stage: 'liga', roundNumber: 2 },
+    { matchNumber: 4, stage: 'final', roundNumber: 3 }
+  ];
+  const batches = game.buildBattleBatches(events);
+  assert.deepEqual(batches.map(batch => batch.events.map(event => event.matchNumber)), [[1, 2], [3], [4]]);
+});
+
+test('V13 só considera pronta a dupla do confronto correspondente', () => {
+  const match = { event: { left: { id: 'a' }, right: { id: 'b' } }, finished: false, readyPlayers: new Set(['a']) };
+  const room = { phase: 'battle', players: new Map([
+    ['a', { id: 'a', isBot: false, online: true }], ['b', { id: 'b', isBot: false, online: true }],
+    ['c', { id: 'c', isBot: false, online: true }], ['d', { id: 'd', isBot: false, online: true }]
+  ]) };
+  assert.equal(game.areMatchPlayersReady(room, match), false);
+  match.readyPlayers.add('b');
+  assert.equal(game.areMatchPlayersReady(room, match), true);
+  assert.equal(game.areMatchPlayersReady(room, { ...match, readyPlayers: new Set(['c', 'd']) }), false);
+});
+
+test('V13 mantém a velocidade padrão do combate em 2x', () => {
+  const client = fs.readFileSync(path.join(__dirname, '..', 'public', 'client.js'), 'utf8');
+  assert.match(client, /let battleSpeed = 2;/);
+});
