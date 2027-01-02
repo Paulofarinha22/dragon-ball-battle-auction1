@@ -2722,6 +2722,10 @@ function removePlayer(room, player, reason = "saiu da sala") {
     if (room.battleTimer) clearTimeout(room.battleTimer);
     if (room.botTimer) clearTimeout(room.botTimer);
     if (room.battle?.readyGraceTimer) clearTimeout(room.battle.readyGraceTimer);
+    for (const match of room.battle?.activeMatches?.values() || []) {
+      clearTimeout(match.watchdog);
+      clearTimeout(match.readyGraceTimer);
+    }
     if (room.hostHandoffTimer) clearTimeout(room.hostHandoffTimer);
     if (room.marketTimer) clearTimeout(room.marketTimer);
     rooms.delete(room.code);
@@ -2796,6 +2800,7 @@ module.exports = {
   battleArenaPayload,
   buildBattleBatches,
   areMatchPlayersReady,
+  finishBattleMatch,
   canVoteToPass,
   normalizeSessionToken,
   playerIsIdle,
