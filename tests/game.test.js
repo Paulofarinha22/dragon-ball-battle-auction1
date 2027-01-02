@@ -623,3 +623,17 @@ test('animação de vitória mostra o resultado antes do próximo confronto', ()
   assert.match(client, /classList\.add\("is-showing"\)/);
   assert.match(css, /@keyframes victoryOverlayIn/);
 });
+
+
+test('V12 usa o catálogo unificado e limita o leilão a cinco personagens por jogador', () => {
+  const catalog = game.charactersForMode('all');
+  assert.ok(catalog.length >= 50);
+  assert.equal(Object.keys(game.ROOM_MODES).length, 1);
+  for (const playerCount of [2, 3, 6, 10]) {
+    const queue = game.buildAuctionQueue(catalog, playerCount);
+    assert.equal(queue.length, playerCount * 5);
+    assert.equal(new Set(queue.map(character => character.id)).size, playerCount * 5);
+  }
+  assert.equal(game.MARKET_DURATION_MS, 300000);
+  assert.equal(game.MATCH_INTRO_MS, 2400);
+});
