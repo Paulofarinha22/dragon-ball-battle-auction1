@@ -836,7 +836,7 @@ function startBattle(room) {
     events: battle.events, results: battle.results, format: battle.format,
     leagueRounds: battle.leagueRounds || 0, liveStandings: battle.initialStandings || [],
     index: 0, completed: 0, currentEvent: null, currentStartedAt: null,
-    activeMatches: new Map(), batchMatchNumbers: [], batchCompleted: 0,
+    activeMatches: new Map(), batchMatchNumbers: [], batchCompleted: 0, liveStandingsMatchNumber: 0,
     readyPlayers: new Set(), readyGraceTimer: null, roundFinished: false
   };
   room.result = null;
@@ -2094,7 +2094,7 @@ function areMatchPlayersReady(room, match) {
     const player = room.players.get(id);
     return player && !player.isBot && player.online !== false;
   });
-  return requiredIds.length > 0 && requiredIds.every(id => match.readyPlayers.has(id));
+  return requiredIds.every(id => match.readyPlayers.has(id));
 }
 
 function areAllBattlePlayersReady(room) {
@@ -2121,7 +2121,10 @@ function finishBattleMatch(room, matchNumber) {
     score: event.score, text: event.text, stage: event.stage,
     roundNumber: event.roundNumber, finalists: event.finalists || []
   }, event);
-  battle.liveStandings = event.standingsAfter || battle.liveStandings || [];
+  if (event.matchNumber >= (battle.liveStandingsMatchNumber || 0)) {
+    battle.liveStandings = event.standingsAfter || battle.liveStandings || [];
+    battle.liveStandingsMatchNumber = event.matchNumber;
+  }
   if (event.stage === "final") {
     const champion = event.finalists?.find(finalist => finalist.id === event.winnerId);
     log(room, `FINAL CONCLUÍDA! ${champion?.name || "O campeão"} venceu a decisão.`);
