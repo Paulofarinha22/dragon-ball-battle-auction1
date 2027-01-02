@@ -783,3 +783,109 @@ body::after{height:clamp(70px,17vh,160px);background:#cf8a55;opacity:.6;clip-pat
   .battle-victory-overlay.is-showing,.victory-energy-ring,.battle-victory-next{animation:none!important}
   .battle-victory-overlay.is-showing{opacity:1}
 }
+
+
+/* V12 — catálogo único, mercado de trocas e anúncios centralizados */
+.room-universe-banner{
+  display:grid;gap:6px;margin:18px 0 20px;padding:15px 16px;border:1px solid rgba(255,181,74,.34);
+  border-radius:10px;background:linear-gradient(120deg,rgba(255,157,34,.12),rgba(73,168,255,.10));
+}
+.room-universe-banner span{font:700 8px Orbitron;letter-spacing:1.5px;color:var(--orange2)}
+.room-universe-banner strong{font:800 12px Orbitron;color:#fff;letter-spacing:.7px}
+.room-universe-banner small{font:500 11px/1.45 Roboto;color:#aebbd0}
+.market-panel{overflow:hidden}
+.market-timer-row{display:flex;justify-content:space-between;align-items:center;gap:16px;margin:6px 0 16px;padding:13px 15px;border:1px solid rgba(73,168,255,.28);border-radius:10px;background:linear-gradient(110deg,rgba(16,47,78,.82),rgba(20,31,50,.92))}
+.market-clock{display:grid;gap:3px}
+.market-clock span,.market-ready-progress small{font:700 7px Orbitron;letter-spacing:1px;color:#9fb1c8}
+.market-clock strong{font:800 27px Orbitron;color:#ffd17a;font-variant-numeric:tabular-nums}
+.market-ready-progress{display:grid;gap:5px;text-align:right}
+.market-ready-progress strong{font:800 11px Orbitron;color:#8ed5ff}
+.market-layout{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:14px;margin:14px 0}
+.market-targets-panel,.market-proposals-panel{min-width:0;padding:14px;border:1px solid rgba(76,119,162,.25);border-radius:10px;background:rgba(5,14,26,.24)}
+.market-section-title{display:grid;gap:5px;margin-bottom:12px}
+.market-section-title strong{font:800 9px Orbitron;letter-spacing:1px;color:#f7f9ff}
+.market-section-title small{font:500 10px/1.4 Roboto;color:#91a2b9}
+.market-targets,.market-proposals{display:grid;gap:9px;max-height:450px;overflow:auto;padding-right:3px}
+.market-target-card,.market-proposal-card{display:grid;gap:9px;min-width:0;padding:11px;border:1px solid rgba(79,115,151,.3);border-radius:8px;background:linear-gradient(145deg,rgba(21,39,60,.9),rgba(11,23,39,.92))}
+.market-target-heading,.market-proposal-players{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.market-target-heading strong,.market-proposal-players strong{min-width:0;color:#fff;font-size:11px;overflow-wrap:anywhere}
+.market-target-heading small{font:700 7px Orbitron;letter-spacing:.5px;color:#9bb3cc;text-align:right}
+.market-target-card label{margin:0;display:grid;gap:5px;font-size:7px}
+.market-target-card select{
+  width:100%;min-width:0;padding:10px 9px;border:1px solid #38516e;border-radius:6px;
+  background:#091729;color:#eaf1fa;font:500 10px Roboto;outline:none
+}
+.market-target-card select:focus{border-color:#55b5ff;box-shadow:0 0 0 2px rgba(73,168,255,.12)}
+.market-propose-btn{min-height:36px;padding:9px 12px;font:700 8px Orbitron;letter-spacing:.5px}
+.market-proposal-card p{margin:0;color:#c6d4e5;font:500 10px/1.45 Roboto}
+.market-proposal-card p b{color:#ffd17a}
+.market-proposal-players{justify-content:flex-start}
+.market-proposal-players span{color:#8bbce8;font:800 13px Orbitron}
+.market-proposal-status{font:700 7px Orbitron;letter-spacing:.6px;color:#9bb3cc}
+.market-proposal-status.status-accepted{color:#7ee6a1}
+.market-proposal-status.status-declined,.market-proposal-status.status-cancelled{color:#f7a0a9}
+.market-proposal-actions{display:flex;gap:7px;flex-wrap:wrap}
+.market-proposal-actions button{min-height:32px;padding:7px 10px;font:700 7px Orbitron;letter-spacing:.4px}
+.market-decline-btn{border:1px solid rgba(251,113,133,.4);border-radius:6px;background:rgba(100,28,46,.38);color:#ffc4cd}
+.market-ready-row{margin:14px 0 22px;padding:14px;border:1px solid rgba(255,177,61,.35);border-radius:10px;background:linear-gradient(120deg,rgba(255,157,34,.08),rgba(73,168,255,.06))}
+.market-ready-row .wide{margin:0}
+.market-ready-row .pass-status{margin:9px 0 0;text-align:center}
+.market-ready-row button:disabled{filter:saturate(.55);opacity:.5}
+.position-card:disabled,.captain-card:disabled{opacity:.55;cursor:not-allowed;transform:none!important}
+
+/* A tela de chamada e a comemoração usam o mesmo cartão central sobre a arena desfocada. */
+.battle-match-intro,.battle-victory-overlay{
+  position:absolute;inset:0;z-index:12;display:grid;place-items:center;overflow:hidden;
+  padding:18px;border-radius:14px;text-align:center;pointer-events:none;
+  background:rgba(4,12,24,.48);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+}
+.battle-match-intro{opacity:1}
+.battle-match-intro.is-showing{animation:matchIntroFade .34s ease both}
+.battle-match-card,.battle-victory-content{
+  position:relative;z-index:1;display:grid;justify-items:center;gap:12px;
+  width:min(100%,610px);min-height:185px;padding:24px clamp(16px,4vw,34px);
+  border:1px solid rgba(255,195,91,.55);border-radius:15px;
+  background:linear-gradient(145deg,rgba(22,43,68,.98),rgba(7,18,33,.98));
+  box-shadow:0 22px 70px rgba(0,0,0,.62),0 0 35px rgba(255,157,34,.12),inset 0 1px rgba(255,255,255,.08);
+  text-shadow:0 3px 16px rgba(0,0,0,.62)
+}
+.battle-match-stage{font:700 9px Orbitron;letter-spacing:2px;color:#ffc66c}
+.battle-match-versus{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:15px;width:100%}
+.battle-match-versus strong{color:#fff;font:800 clamp(15px,2.8vw,24px) Orbitron;overflow-wrap:anywhere}
+.battle-match-versus b{color:#ffc66c;font:800 22px Orbitron;text-shadow:0 0 18px rgba(255,174,61,.46)}
+.battle-match-card small{color:#aec0d6;font:700 8px Orbitron;letter-spacing:.7px;line-height:1.5}
+.battle-victory-overlay{
+  opacity:0;background:rgba(4,12,24,.5);
+}
+.battle-victory-overlay[data-winner="left"]{background:rgba(11,45,76,.48)}
+.battle-victory-overlay[data-winner="right"]{background:rgba(75,24,35,.48)}
+.battle-victory-overlay[data-winner="draw"]{background:rgba(75,53,19,.48)}
+.battle-victory-overlay.is-showing{animation:victoryOverlayIn .34s cubic-bezier(.2,.85,.25,1) both}
+.battle-victory-content{gap:9px;min-height:180px}
+.victory-energy-ring{width:min(55vw,330px);pointer-events:none}
+.battle-victory-label{font-size:clamp(23px,4vw,38px)}
+.battle-victory-next{margin-top:2px}
+@keyframes matchIntroFade{from{opacity:.45;transform:scale(.985)}to{opacity:1;transform:scale(1)}}
+@media(max-width:900px){
+  .market-layout{grid-template-columns:1fr}
+  .market-targets,.market-proposals{max-height:340px}
+}
+@media(max-width:560px){
+  .market-timer-row{padding:10px;gap:8px}
+  .market-clock strong{font-size:23px}
+  .market-ready-progress strong{font-size:8px}
+  .market-ready-progress small{font-size:6px;letter-spacing:.4px}
+  .market-layout{gap:9px}
+  .market-targets-panel,.market-proposals-panel{padding:10px}
+  .market-targets,.market-proposals{max-height:290px}
+  .battle-match-intro,.battle-victory-overlay{padding:9px}
+  .battle-match-card,.battle-victory-content{min-height:160px;padding:18px 12px;gap:9px}
+  .battle-match-versus{gap:7px}
+  .battle-match-versus strong{font-size:clamp(12px,3.4vw,17px)}
+  .battle-match-versus b{font-size:17px}
+  .battle-match-stage,.battle-match-card small{font-size:7px}
+}
+@media(prefers-reduced-motion:reduce){
+  .battle-match-intro.is-showing,.battle-victory-overlay.is-showing,.victory-energy-ring{animation:none!important}
+  .battle-match-intro.is-showing,.battle-victory-overlay.is-showing{opacity:1}
+}
