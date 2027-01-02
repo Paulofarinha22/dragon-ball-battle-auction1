@@ -774,3 +774,36 @@ test('mercado abre com cinco minutos e termina automaticamente quando todos est�
     clearTimeout(room.battle?.readyGraceTimer);
   }
 });
+
+
+test('V13 agrupa confrontos da mesma rodada e encerra cada partida independentemente', () => {
+  const first = { matchNumber: 1, stage: 'liga', roundNumber: 1, matchInRound: 1, matchesInRound: 2,
+    left: { id: 'a', name: 'A' }, right: { id: 'b', name: 'B' }, standingsAfter: [{ id: 'a', points: 3 }] };
+  const second = { matchNumber: 2, stage: 'liga', roundNumber: 1, matchInRound: 2, matchesInRound: 2,
+    left: { id: 'c', name: 'C' }, right: { id: 'd', name: 'D' }, standingsAfter: [{ id: 'a', points: 3 }, { id: 'c', points: 3 }] };
+  const nextRound = { ...first, matchNumber: 3, roundNumber: 2 };
+  assert.equal(game.battleRoundKey(first), game.battleRoundKey(second));
+  assert.notEqual(game.battleRoundKey(first), game.battleRoundKey(nextRound));
+
+  const room = {
+    code: 'PAR001', phase: 'battle', players: new Map(), log: [],
+    battle: {
+      events: [first, second, nextRound], completed: 0, completedEvents: new Set(),
+      currentRoundKey: 'liga:1', currentEvent: first, liveStandings: [],
+      activeMatches: new Map([
+        [1, { event: first, readyPlayers: new Set(), readyGraceTimer: null, watchdogTimer: null, finished: false }],
+        [2, { event: second, readyPlayers: new Set(), readyGraceTimer: null, watchdogTimer: null, finished: false }]
+      ])
+    }
+  };
+  assert.equal(game.finishBattleMatch(room, 1), true);
+  assert.equal(room.battle.completed, 1);
+  assert.equal(room.battle.activeMatches.size, 1, 'a segunda partida continua ativa');
+  assert.equal(room.battleTimer, undefined, 'a rodada não avança enquanto o outro confronto estiver em andamento');
+  assert.equal(game.finishBattleMatch(room, 1), false, 'o mesmo confronto não pode ser encerrado duas vezes');
+  assert.equal(game.finishBattleMatch(room, 2), true);
+  assert.equal(room.battle.completed, 2);
+  assert.equal(room.battle.activeMatches.size, 0);
+  assert.ok(room.battleTimer, 'a próxima rodada é agendada depois que todos os confrontos terminam');
+  clearTimeout(room.battleTimer);
+});
