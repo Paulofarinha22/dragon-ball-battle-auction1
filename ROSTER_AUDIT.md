@@ -1,4 +1,4 @@
-# Revisão de elenco — versão 11.1.0
+# Revisão de elenco — versão 12.0.0
 
 ## Critério de inclusão
 
@@ -42,6 +42,6 @@ A classificação de modos da V8 foi preservada. A resolução de imagens foi re
 - Extração de URLs de retrato ampliada para diferentes formatos de resposta da API e manutenção de avatar de contingência para imagens indisponíveis.
 
 
-## Verificação V11.1.0
+## Verificação V12.0.0
 
-Esta versão não altera a classificação do elenco nem as regras de continuidade. As verificações de Piccolo Orange, Gohan Beast, Super Saiyajin 4, Super 17 e das duas versões de Broly permanecem cobertas pela suíte automatizada.
+Os modos deixam de ser uma escolha de sala, mas as classificações internas continuam separando formas exclusivas de cada continuidade. O leilão usa as entradas elegíveis de todos os três grupos sem incluir conteúdo que permaneça fora dos animes considerados.

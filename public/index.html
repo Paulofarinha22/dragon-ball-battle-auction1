@@ -36,14 +36,11 @@
         <div class="card-kicker">ACESSO À ARENA</div>
         <label for="playerName">NOME DO GUERREIRO</label>
         <input id="playerName" maxlength="16" placeholder="Digite seu nome" value="Guerreiro">
-        <label for="roomMode" class="room-mode-label">MODO DA NOVA SALA</label>
-        <select id="roomMode" class="room-mode-select">
-          <option value="dbz_classico">Dragon Ball Z Clássico</option>
-          <option value="gt">Dragon Ball GT</option>
-          <option value="super">Dragon Ball Super</option>
-        </select>
-        <p id="roomModeDescription" class="room-mode-description">Saiyajins, Freeza, Androides, Cell e Majin Boo.</p>
-        <small class="room-mode-help">Ao entrar em uma sala existente, vale o modo escolhido pelo anfitrião.</small>
+        <div class="room-universe-banner">
+          <span>CATÁLOGO ÚNICO</span>
+          <strong>UNIVERSO DRAGON BALL COMPLETO</strong>
+          <small>Dragon Ball Z, filmes, GT e Super juntos no mesmo leilão.</small>
+        </div>
         <label class="public-room-toggle"><input id="isPublicRoom" type="checkbox" checked> Exibir minha sala na lista pública</label>
         <div id="restoreNotice" class="restore-notice hidden" role="status">Reconectando à sua sala anterior…</div>
         <button id="createBtn" class="primary">CRIAR SALA <span>↗</span></button>
@@ -70,7 +67,7 @@
           <div id="lobbyPanel" class="panel lobby-panel">
             <div class="section-head"><div><span class="kicker">PREPARE-SE</span><h2>SALA DE GUERREIROS</h2></div><span class="count" id="playerCount">0/10</span></div>
             <p class="muted">Compartilhe o código da sala. Quando houver pelo menos dois jogadores, o anfitrião poderá iniciar o leilão.</p>
-            <div class="room-mode-banner"><span>MODO SELECIONADO</span><strong id="roomModeTitle">DRAGON BALL Z CLÁSSICO</strong><small id="roomModeInfo">Saiyajins, Freeza, Androides, Cell e Majin Boo.</small></div>
+            <div class="room-mode-banner"><span>CATÁLOGO DA SALA</span><strong id="roomModeTitle">UNIVERSO DRAGON BALL</strong><small id="roomModeInfo">Dragon Ball Z, filmes, GT e Super no mesmo leilão.</small></div>
             <div id="playerList" class="player-list"></div>
             <div class="lobby-actions">
               <button id="backToMenuBtn" class="secondary">← VOLTAR AO MENU</button>
@@ -117,11 +114,22 @@
             <p id="bidMessage" class="error"></p>
           </div>
 
-          <div id="strategyPanel" class="panel strategy-panel hidden">
-            <div class="section-head"><div><span class="kicker">PREPARAÇÃO TÁTICA</span><h2>PREPARE SEU ESQUADRÃO</h2></div><span class="live-tag">PÓS-LEILÃO</span></div>
-            <p id="prepTimer" class="prep-timer" role="timer"></p>
+          <div id="marketPanel" class="panel strategy-panel market-panel hidden">
+            <div class="section-head"><div><span class="kicker">MERCADO PÓS-LEILÃO</span><h2>TROQUE, NEGOCIE E PREPARE-SE</h2></div><span class="live-tag">ATÉ 5 MINUTOS</span></div>
+            <div class="market-timer-row">
+              <div class="market-clock"><span>TEMPO RESTANTE</span><strong id="marketCountdown">05:00</strong></div>
+              <div class="market-ready-progress"><strong id="marketReadyProgress">0/0 PRONTOS</strong><small>Quando todos estiverem prontos, as partidas começam.</small></div>
+            </div>
+            <div class="market-layout">
+              <section class="market-targets-panel"><div class="market-section-title"><strong>PROPOR UMA TROCA</strong><small>Escolha um personagem seu e outro jogador.</small></div><div id="marketTargets" class="market-targets"></div></section>
+              <section class="market-proposals-panel"><div class="market-section-title"><strong>PROPOSTAS</strong><small>Aceite, recuse ou cancele negociações.</small></div><div id="marketProposals" class="market-proposals"></div></section>
+            </div>
+            <div class="market-ready-row">
+              <button id="marketReadyBtn" class="primary wide">PRONTO — NÃO QUERO MAIS NEGOCIAR</button>
+              <p id="marketReadyStatus" class="pass-status">Você pode negociar até marcar PRONTO ou o tempo terminar.</p>
+            </div>
             <p class="muted">Créditos que sobraram viram semente dos deuses: +0,5% de HP cada (até 10%).</p>
-            <p class="muted strategy-intro">Antes da batalha, siga três passos: escolha seu capitão, defina a estratégia e ajuste a formação. Cada jogador precisa concluir a preparação para liberar o início da luta.</p>
+            <p class="muted strategy-intro">Enquanto o mercado estiver aberto, você também pode escolher capitão, estratégia e ajustar os papéis do seu esquadrão. Ao marcar PRONTO, suas negociações são encerradas.</p>
             <div class="captain-picker-wrap captain-picker-priority">
               <div class="captain-step-heading"><span class="captain-step-number">1</span><div><strong>ESCOLHA O CAPITÃO</strong><small>Toque em um dos cinco personagens para definir o líder da equipe.</small></div><b class="captain-step-required">OBRIGATÓRIO</b></div>
               <div id="captainPicker" class="captain-picker"></div>
@@ -159,6 +167,17 @@
               <p id="leagueStandingsNote" class="league-standings-note">Os dois primeiros colocados avançam para a final.</p>
             </section>
             <div id="battleArena" class="battle-arena">
+              <div id="battleMatchIntro" class="battle-match-intro hidden" role="status" aria-live="polite">
+                <div class="battle-match-card">
+                  <span id="battleMatchStage" class="battle-match-stage">PRÓXIMO CONFRONTO</span>
+                  <div class="battle-match-versus">
+                    <strong id="battleMatchLeft">JOGADOR A</strong>
+                    <b>VS</b>
+                    <strong id="battleMatchRight">JOGADOR B</strong>
+                  </div>
+                  <small id="battleMatchDetail">As equipes estão prestes a entrar na arena.</small>
+                </div>
+              </div>
               <div id="battleVictoryOverlay" class="battle-victory-overlay hidden" data-winner="draw" role="status" aria-live="polite">
                 <div class="victory-energy-ring"></div>
                 <div class="battle-victory-content">
@@ -220,16 +239,12 @@
 
       <section id="teamsDock" class="panel teams-dock">
         <div class="section-head teams-heading"><div><span class="kicker">VISÃO GERAL DA PARTIDA</span><h2>ESQUADRÕES DOS JOGADORES</h2></div><span id="teamPanelCount" class="count">0 EQUIPES</span></div>
-        <p class="muted teams-subtitle">Os esquadrões ficam visíveis para todos durante o leilão e a batalha.</p>
+        <p class="muted teams-subtitle">Os esquadrões ficam visíveis para todos durante o leilão, o mercado e a batalha.</p>
         <div id="teamOverview" class="team-overview"></div>
-        <div class="team-actions">
-          <button id="battleBtn" class="primary wide hidden">INICIAR BATALHA <span>⚡</span></button>
-          <div id="waitingBattle" class="waiting hidden">Aguardando todos escolherem suas estratégias...</div>
-        </div>
       </section>
     </section>
   </main>
-  <footer>PROTÓTIPO FAN-MADE NÃO OFICIAL · VERSÃO 11.1.0 · NAVEGADOR DESKTOP E MOBILE</footer>
+  <footer>PROTÓTIPO FAN-MADE NÃO OFICIAL · VERSÃO 12.0.0 · NAVEGADOR DESKTOP E MOBILE</footer>
   <script src="/socket.io/socket.io.js"></script>
   <script src="client.js"></script>
   <script src="sounds.js"></script>

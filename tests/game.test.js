@@ -403,6 +403,7 @@ test('payload de confronto mantém informações para retomar a animação após
   assert.equal(payload.turns.length, 1);
   assert.equal(payload.left.id, 'A');
   assert.equal(payload.turnDelayMs, 900);
+  assert.equal(payload.matchIntroMs, 2400);
 });
 
 
@@ -622,4 +623,154 @@ test('animação de vitória mostra o resultado antes do próximo confronto', ()
   assert.match(client, /battleVictoryOverlay/);
   assert.match(client, /classList\.add\("is-showing"\)/);
   assert.match(css, /@keyframes victoryOverlayIn/);
+});
+
+
+test('V12 usa o catálogo unificado e limita o leilão a cinco personagens por jogador', () => {
+  const catalog = game.charactersForMode('all');
+  assert.ok(catalog.length >= 50);
+  assert.equal(Object.keys(game.ROOM_MODES).length, 1);
+  for (const playerCount of [2, 3, 6, 10]) {
+    const queue = game.buildAuctionQueue(catalog, playerCount);
+    assert.equal(queue.length, playerCount * 5);
+    assert.equal(new Set(queue.map(character => character.id)).size, playerCount * 5);
+  }
+  assert.equal(game.MARKET_DURATION_MS, 300000);
+  assert.equal(game.MATCH_INTRO_MS, 2400);
+});
+
+
+test('V12 distribui personagens restantes para completar equipes', () => {
+  const players = new Map([
+    ['a', { id: 'a', name: 'A', team: [{ id: 'a1' }, { id: 'a2' }, { id: 'a3' }] }],
+    ['b', { id: 'b', name: 'B', team: [{ id: 'b1' }, { id: 'b2' }, { id: 'b3' }] }]
+  ]);
+  const room = {
+    players,
+    auctionDiscarded: [1, 2, 3, 4].map(n => ({ id: `extra-${n}`, name: `Extra ${n}` })),
+    log: []
+  };
+  assert.equal(game.completeTeamsRandomly(room), true);
+  assert.deepEqual([...players.values()].map(player => player.team.length), [5, 5]);
+  const allIds = [...players.values()].flatMap(player => player.team.map(character => character.id));
+  assert.equal(new Set(allIds).size, 10);
+  assert.equal(allIds.filter(id => String(id).startsWith('extra-')).length, 4);
+});
+
+
+test('proposta aceita troca somente depois da confirmação do destinatário', () => {
+  const makeTeam = (prefix, names) => names.map((name, index) => ({ id: `${prefix}-${index}`, name }));
+  const from = { id: 'from', name: 'Jogador A', isBot: false, online: true, marketReady: false, team: makeTeam('a', ['Freeza', 'Goku', 'Piccolo', 'Cell', 'Gohan']) };
+  const to = { id: 'to', name: 'Jogador B', isBot: false, online: true, marketReady: false, team: makeTeam('b', ['Vegeta', 'Trunks', 'Broly', 'Kuririn', 'Android 18']) };
+  const room = { phase: 'market', players: new Map([[from.id, from], [to.id, to]]), marketProposals: [] };
+  const proposal = game.createMarketProposal(room, from.id, to.id, 'a-0', 'b-0');
+  assert.equal(proposal.ok, true);
+  assert.equal(proposal.proposal.offeredCharacterName, 'Freeza');
+  assert.equal(proposal.proposal.requestedCharacterName, 'Vegeta');
+  const duplicateUse = game.createMarketProposal(room, from.id, to.id, 'a-0', 'b-1');
+  assert.equal(duplicateUse.ok, false);
+  const wrongResponder = game.resolveMarketProposal(room, from.id, proposal.proposal.id, 'accept');
+  assert.equal(wrongResponder.ok, false);
+  const accepted = game.resolveMarketProposal(room, to.id, proposal.proposal.id, 'accept');
+  assert.equal(accepted.ok, true);
+  assert.equal(from.team[0].name, 'Vegeta');
+  assert.equal(to.team[0].name, 'Freeza');
+});
+
+
+test('proposta pode ser recusada ou cancelada e a prontidão encerra pendências', () => {
+  const makeTeam = prefix => [1, 2, 3, 4, 5].map(n => ({ id: `${prefix}-${n}`, name: `${prefix} ${n}` }));
+  const a = { id: 'a', name: 'A', isBot: false, online: true, marketReady: false, team: makeTeam('A') };
+  const b = { id: 'b', name: 'B', isBot: false, online: true, marketReady: false, team: makeTeam('B') };
+  const room = { phase: 'market', players: new Map([['a', a], ['b', b]]), marketProposals: [] };
+  const first = game.createMarketProposal(room, 'a', 'b', 'A-1', 'B-1');
+  assert.equal(game.resolveMarketProposal(room, 'b', first.proposal.id, 'decline').proposal.status, 'declined');
+  const second = game.createMarketProposal(room, 'a', 'b', 'A-1', 'B-1');
+  assert.equal(game.resolveMarketProposal(room, 'b', second.proposal.id, 'cancel').ok, false);
+  assert.equal(game.resolveMarketProposal(room, 'a', second.proposal.id, 'cancel').proposal.status, 'cancelled');
+  const third = game.createMarketProposal(room, 'a', 'b', 'A-2', 'B-2');
+  assert.equal(game.cancelPendingMarketProposals(room, 'b', 'cancelled-ready'), 1);
+  assert.equal(third.proposal.status, 'cancelled-ready');
+});
+
+test('mercado reconhece os participantes prontos e espera os demais', () => {
+  const players = new Map([
+    ['a', { id: 'a', isBot: false, marketReady: false }],
+    ['b', { id: 'b', isBot: false, marketReady: false }],
+    ['bot', { id: 'bot', isBot: true, marketReady: true }]
+  ]);
+  const room = { players };
+  assert.equal(game.allMarketPlayersReady(room), false);
+  players.get('a').marketReady = true;
+  assert.equal(game.allMarketPlayersReady(room), false);
+  players.get('b').marketReady = true;
+  assert.equal(game.allMarketPlayersReady(room), true);
+});
+
+
+test('interface V12 remove modos e apresenta mercado e chamada central', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+  const client = fs.readFileSync(path.join(__dirname, '..', 'public', 'client.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'style.css'), 'utf8');
+  assert.match(html, /id="marketPanel"/);
+  assert.match(html, /id="marketCountdown"/);
+  assert.match(html, /id="marketTargets"/);
+  assert.match(html, /id="marketProposals"/);
+  assert.match(html, /id="marketReadyBtn"/);
+  assert.doesNotMatch(html, /id="roomMode"/);
+  assert.match(html, /id="battleMatchIntro"/);
+  assert.match(client, /socket\.emit\("market:respond"/);
+  assert.match(client, /function renderMarketTargets/);
+  assert.match(client, /function showBattleMatchIntro/);
+  assert.doesNotMatch(client, /\$\("battleBtn"\)\.addEventListener/);
+  assert.match(css, /\.battle-match-intro/);
+  assert.match(css, /backdrop-filter:blur\(10px\)/);
+});
+
+
+test('mercado abre com cinco minutos e termina automaticamente quando todos estão prontos', () => {
+  const makePlayer = id => {
+    const team = [1, 2, 3, 4, 5].map(n => ({
+      id: `${id}-${n}`,
+      name: `${id.toUpperCase()} ${n}`,
+      form: 'Forma base',
+      stats: game.makeStats(`${id}-${n}`, `${id}-${n}`, '', '', '1000')
+    }));
+    return {
+      id, name: id.toUpperCase(), isBot: false, online: true, marketReady: false,
+      team, credits: 0, captainId: null, strategy: null,
+      lastActivityAt: Date.now(), lastHeartbeatAt: Date.now()
+    };
+  };
+  const players = new Map([['a', makePlayer('a')], ['b', makePlayer('b')]]);
+  const room = {
+    code: 'MKT001', mode: 'all', isPublic: false, hostId: 'a',
+    phase: 'intermission', players, marketProposals: [], marketTimer: null,
+    timer: null, botTimer: null, battleTimer: null, prepTimer: null,
+    auction: null, auctionIndex: 0, auctionOrder: [], auctionReserve: [],
+    auctionDiscarded: [], log: [], chat: [], result: null
+  };
+
+  try {
+    assert.equal(game.startMarket(room), true);
+    assert.equal(room.phase, 'market');
+    assert.ok(room.marketEndsAt - Date.now() <= game.MARKET_DURATION_MS);
+    assert.equal(players.get('a').marketReady, false);
+    assert.equal(game.allMarketPlayersReady(room), false);
+
+    players.get('a').marketReady = true;
+    players.get('b').marketReady = true;
+    assert.equal(game.allMarketPlayersReady(room), true);
+    assert.equal(game.finishMarket(room, 'todos prontos'), true);
+    assert.equal(room.phase, 'battle');
+    assert.ok(room.battle.events.length >= 1);
+    for (const player of players.values()) {
+      assert.equal(player.strategy, 'equilibrado');
+      assert.ok(player.team.some(character => String(character.id) === String(player.captainId)));
+    }
+  } finally {
+    clearTimeout(room.battleTimer);
+    clearTimeout(room.marketTimer);
+    clearTimeout(room.battle?.readyGraceTimer);
+  }
 });

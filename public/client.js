@@ -3,7 +3,6 @@ const SESSION_TOKEN_KEY = "battleAuctionSessionToken";
 const ROOM_CODE_KEY = "battleAuctionRoomCode";
 let sessionToken = getOrCreateSessionToken();
 let myId = null;
-let strategyDeadline = 0;
 let currentRoom = null;
 let isHost = false;
 let timerInterval = null;
@@ -121,21 +120,9 @@ try {
   if (savedName) nameInput.value = savedName;
 } catch { /* armazenamento indisponível */ }
 
-function updateRoomModeDescription() {
-  const descriptions = {
-    dbz_classico: "Saiyajins, Freeza, Androides, Cell e Majin Boo.",
-    gt: "Super Saiyajin 4, Baby, Super 17 e Dragões Malignos.",
-    super: "Deuses, torneios universais, Zamasu, Broly e Super Hero."
-  };
-  $("roomModeDescription").textContent = descriptions[$("roomMode").value] || descriptions.dbz_classico;
-}
-
-$("roomMode").addEventListener("change", updateRoomModeDescription);
-updateRoomModeDescription();
-
 function createRoom() {
   showError("");
-  socket.emit("room:create", { name: nameInput.value, mode: $("roomMode").value, sessionToken, isPublic: $("isPublicRoom").checked }, response => {
+  socket.emit("room:create", { name: nameInput.value, sessionToken, isPublic: $("isPublicRoom").checked }, response => {
     if (!response?.ok) return showError(response?.error || "Não foi possível criar a sala.");
     enterRoom(response);
   });
@@ -188,6 +175,42 @@ $("chatForm").addEventListener("submit", event => {
   socket.emit("room:chat", { text: message }, response => {
     if (!response?.ok) showError(response?.error || "Não foi possível enviar a mensagem.", "entryError");
     else $("chatInput").value = "";
+  });
+});
+
+$("marketTargets").addEventListener("click", event => {
+  const button = event.target.closest("[data-market-propose]");
+  if (!button || button.disabled) return;
+  const card = button.closest("[data-market-target-card]");
+  const offeredCharacterId = card?.querySelector("[data-market-offer]")?.value;
+  const requestedCharacterId = card?.querySelector("[data-market-request]")?.value;
+  if (!offeredCharacterId || !requestedCharacterId) {
+    showError("Escolha os dois personagens da proposta.", "marketReadyStatus");
+    return;
+  }
+  button.disabled = true;
+  socket.emit("market:propose", {
+    toPlayerId: button.dataset.marketPropose,
+    offeredCharacterId,
+    requestedCharacterId
+  }, response => {
+    button.disabled = false;
+    if (!response?.ok) showError(response?.error || "Não foi possível enviar a proposta.", "marketReadyStatus");
+  });
+});
+
+$("marketProposals").addEventListener("click", event => {
+  const button = event.target.closest("[data-market-proposal-action]");
+  if (!button || button.disabled) return;
+  const action = button.dataset.marketProposalAction;
+  socket.emit("market:respond", { proposalId: button.dataset.proposalId, action }, response => {
+    if (!response?.ok) showError(response?.error || "Não foi possível responder à proposta.", "marketReadyStatus");
+  });
+});
+
+$("marketReadyBtn").addEventListener("click", () => {
+  socket.emit("market:ready", {}, response => {
+    if (!response?.ok) showError(response?.error || "Não foi possível confirmar sua prontidão.", "marketReadyStatus");
   });
 });
 
@@ -266,11 +289,6 @@ $("passBtn").addEventListener("click", () => {
   });
 });
 
-$("battleBtn").addEventListener("click", () => {
-  socket.emit("battle:start", {}, response => {
-    if (!response?.ok) showError(response?.error, "entryError");
-  });
-});
 $("strategyOptions").addEventListener("click", event => {
   const button = event.target.closest("[data-strategy]");
   if (!button || button.disabled) return;
@@ -369,13 +387,14 @@ function render(state) {
   $("catalogLabel").textContent = `${state.catalogSize || "—"} PERSONAGENS · ${state.catalogSource || "CATÁLOGO"}`;
   $("roomModeTitle").textContent = (state.modeLabel || "Dragon Ball Z Clássico").toUpperCase();
   $("roomModeInfo").textContent = state.modeDescription || "Elenco selecionado conforme a saga.";
-  if (state.phase !== "strategy") selectedTeamIndex = null;
+  if (state.phase !== "market" && state.phase !== "strategy") selectedTeamIndex = null;
 
   const phases = {
     lobby: "SALA DE ESPERA",
     auction: "LEILÃO AO VIVO",
     intermission: "PRÓXIMO LEILÃO",
-    strategy: "ESTRATÉGIA DA EQUIPE",
+    market: "MERCADO DE TROCAS",
+    strategy: "MERCADO DE TROCAS",
     battle: "LIGA EM ANDAMENTO",
     finished: "BATALHA FINALIZADA"
   };
@@ -386,7 +405,7 @@ function render(state) {
   $("playerList").innerHTML = state.players.map(player => `
     <div class="player-item">
       <div class="avatar ${player.isBot ? "bot-avatar" : ""}">${player.isBot ? "IA" : escapeHtml(player.name.slice(0, 1).toUpperCase())}</div>
-      <div class="player-main"><strong>${escapeHtml(player.name)}</strong><small>${player.credits} créditos · ${player.team.length}/5 guerreiros · ${player.isBot ? "ADVERSÁRIO IA" : !player.isOnline ? "DESCONECTADO · VAGA RESERVADA" : player.isIdle ? "POSSIVELMENTE INATIVO" : "CONECTADO"}</small></div>
+      <div class="player-main"><strong>${escapeHtml(player.name)}</strong><small>${player.credits} créditos · ${player.team.length}/5 guerreiros · ${player.isBot ? "ADVERSÁRIO IA" : state.phase === "market" && player.isMarketReady ? "PRONTO PARA A BATALHA" : !player.isOnline ? "DESCONECTADO · VAGA RESERVADA" : player.isIdle ? "POSSIVELMENTE INATIVO" : "CONECTADO"}</small></div>
       ${player.isHost ? '<span class="host">HOST</span>' : ""}
       ${isHost && !player.isHost && !player.isBot && state.phase === "lobby" ? `<div class="player-admin-actions">${player.isOnline ? `<button type="button" class="mini-action" data-promote-id="${escapeAttribute(player.id)}">TORNAR HOST</button>` : ""}<button type="button" class="mini-action danger-action" data-kick-id="${escapeAttribute(player.id)}" data-player-name="${escapeAttribute(player.name)}">REMOVER</button></div>` : ""}
       ${isHost && player.isBot && state.phase === "lobby" ? `<button type="button" class="mini-action danger-action" data-kick-id="${escapeAttribute(player.id)}" data-player-name="${escapeAttribute(player.name)}">REMOVER IA</button>` : ""}
@@ -397,7 +416,7 @@ function render(state) {
   $("activityLog").innerHTML = state.log.slice().reverse().map(line => `<p>${escapeHtml(line)}</p>`).join("");
   renderChat(state.chat || []);
 
-  ["lobbyPanel", "auctionPanel", "intermissionPanel", "strategyPanel", "battlePanel", "resultPanel"].forEach(id => $(id).classList.add("hidden"));
+  ["lobbyPanel", "auctionPanel", "intermissionPanel", "marketPanel", "battlePanel", "resultPanel"].forEach(id => $(id).classList.add("hidden"));
   if (state.phase === "lobby") {
     $("lobbyPanel").classList.remove("hidden");
     $("startAuctionBtn").classList.toggle("hidden", !isHost);
@@ -412,9 +431,9 @@ function render(state) {
     renderAuction(state);
   } else if (state.phase === "intermission") {
     $("intermissionPanel").classList.remove("hidden");
-  } else if (state.phase === "strategy") {
-    $("strategyPanel").classList.remove("hidden");
-    renderStrategy(state);
+  } else if (state.phase === "market" || state.phase === "strategy") {
+    $("marketPanel").classList.remove("hidden");
+    renderMarket(state);
   } else if (state.phase === "battle") {
     $("battlePanel").classList.remove("hidden");
     renderBattle(state);
@@ -547,37 +566,110 @@ function renderAuction(state) {
   timerInterval = setInterval(updateTimer, 200);
 }
 
-function renderStrategy(state) {
-  if (state.strategyMsLeft != null) strategyDeadline = Date.now() + state.strategyMsLeft;
+function renderMarket(state) {
   const me = state.players.find(player => player.id === myId);
   const choices = state.strategyChoices || {};
   const selected = me?.strategy || "";
   renderTeamPositionEditor(state);
   renderCaptainPicker(state);
+  renderMarketTargets(state);
+  renderMarketProposals(state);
   document.querySelectorAll(".strategy-option").forEach(button => {
     const key = button.dataset.strategy;
     const choice = choices[key];
     button.classList.toggle("selected", key === selected);
-    button.disabled = !me;
+    button.disabled = !me || Boolean(me.isMarketReady);
     if (choice) {
       const description = button.querySelector("span");
       if (description) description.textContent = choice.description;
     }
   });
+
   const chosen = state.players.filter(player => player.strategy).length;
   const captainsChosen = state.players.filter(player => player.captainId && player.team.some(character => String(character.id) === String(player.captainId))).length;
-  const allChosen = chosen === state.players.length && captainsChosen === state.players.length;
   const myCaptain = me?.team?.find(character => String(character.id) === String(me?.captainId));
-  $("strategyStatus").textContent = `${selected ? `Estratégia: ${choices[selected]?.label || selected}.` : "Escolha sua estratégia."} ${myCaptain ? `Capitão: ${myCaptain.name}.` : "Escolha um capitão."} Estratégias ${chosen}/${state.players.length} · Capitães ${captainsChosen}/${state.players.length}.`;
-  const canStartBattle = state.phase === "strategy" && isHost && allChosen;
-  $("battleBtn").classList.toggle("hidden", !canStartBattle);
-  $("battleBtn").disabled = !allChosen;
-  $("waitingBattle").classList.toggle("hidden", state.phase !== "strategy" || canStartBattle);
-  if (state.phase === "strategy" && !canStartBattle) {
-    $("waitingBattle").textContent = isHost
-      ? `Aguardando preparação: estratégia ${chosen}/${state.players.length} · capitão ${captainsChosen}/${state.players.length}.`
-      : `Aguardando o anfitrião iniciar. Estratégias ${chosen}/${state.players.length} · capitães ${captainsChosen}/${state.players.length}.`;
+  const readyCount = Number(state.marketReadyCount) || 0;
+  const total = Number(state.marketParticipantCount) || state.players.length;
+  $("marketReadyProgress").textContent = `${readyCount}/${total} PRONTOS`;
+  $("strategyStatus").textContent = `${selected ? `Estratégia: ${choices[selected]?.label || selected}.` : "Escolha sua estratégia."} ${myCaptain ? `Capitão: ${myCaptain.name}.` : "Escolha um capitão."} Estratégias ${chosen}/${total} · Capitães ${captainsChosen}/${total}.`;
+  const hasCaptain = Boolean(myCaptain);
+  const canReady = Boolean(me && !me.isMarketReady && selected && hasCaptain);
+  $("marketReadyBtn").disabled = !canReady;
+  $("marketReadyBtn").textContent = me?.isMarketReady ? "VOCÊ JÁ ESTÁ PRONTO" : "PRONTO — NÃO QUERO MAIS NEGOCIAR";
+  $("marketReadyStatus").textContent = me?.isMarketReady
+    ? "Suas negociações foram encerradas. A partida começa quando todos estiverem prontos ou o tempo terminar."
+    : !selected || !hasCaptain
+      ? "Escolha uma estratégia e um capitão antes de confirmar que está pronto."
+      : `Você ainda pode negociar. ${readyCount}/${total} participantes já estão prontos.`;
+}
+
+function renderMarketTargets(state) {
+  const container = $("marketTargets");
+  const me = state.players.find(player => player.id === myId);
+  if (!me) {
+    container.innerHTML = '<p class="muted">Entre como jogador para enviar propostas de troca.</p>';
+    return;
   }
+  const locked = new Set();
+  for (const proposal of state.marketProposals || []) {
+    if (proposal.status !== "pending") continue;
+    locked.add(String(proposal.offeredCharacterId));
+    locked.add(String(proposal.requestedCharacterId));
+  }
+  const ownOptions = me.team.map(character => `<option value="${escapeAttribute(character.id)}" ${locked.has(String(character.id)) ? "disabled" : ""}>${escapeHtml(character.name)} · ${escapeHtml(character.form || "Forma base")}</option>`).join("");
+  const targets = state.players.filter(player => player.id !== myId && !player.isBot);
+  if (!targets.length) {
+    container.innerHTML = '<p class="muted">Não há outro jogador humano para negociar nesta sala.</p>';
+    return;
+  }
+  container.innerHTML = targets.map(target => {
+    const canTrade = !me.isMarketReady && !target.isMarketReady && target.isOnline && target.team.length > 0;
+    const targetOptions = target.team.map(character => `<option value="${escapeAttribute(character.id)}" ${locked.has(String(character.id)) ? "disabled" : ""}>${escapeHtml(character.name)} · ${escapeHtml(character.form || "Forma base")}</option>`).join("");
+    const status = target.isMarketReady ? "JÁ ESTÁ PRONTO" : !target.isOnline ? "DESCONECTADO" : `${target.team.length}/5 PERSONAGENS`;
+    return `
+      <article class="market-target-card" data-market-target-card>
+        <div class="market-target-heading"><strong>${escapeHtml(target.name)}</strong><small>${status}</small></div>
+        <label>VOCÊ OFERECE<select data-market-offer ${canTrade ? "" : "disabled"}><option value="">Escolha um personagem seu</option>${ownOptions}</select></label>
+        <label>VOCÊ QUER RECEBER<select data-market-request ${canTrade ? "" : "disabled"}><option value="">Escolha um personagem dele</option>${targetOptions}</select></label>
+        <button type="button" class="secondary market-propose-btn" data-market-propose="${escapeAttribute(target.id)}" ${canTrade ? "" : "disabled"}>ENVIAR PROPOSTA</button>
+      </article>`;
+  }).join("");
+}
+
+function renderMarketProposals(state) {
+  const container = $("marketProposals");
+  const me = state.players.find(player => player.id === myId);
+  const proposals = (state.marketProposals || []).slice().reverse().slice(0, 16);
+  if (!proposals.length) {
+    container.innerHTML = '<p class="muted">Nenhuma proposta enviada ou recebida ainda.</p>';
+    return;
+  }
+  const statusLabels = {
+    pending: "AGUARDANDO RESPOSTA",
+    accepted: "TROCA CONCLUÍDA",
+    declined: "RECUSADA",
+    cancelled: "CANCELADA",
+    "cancelled-ready": "ENCERRADA AO MARCAR PRONTO",
+    expired: "EXPIRADA"
+  };
+  container.innerHTML = proposals.map(proposal => {
+    const incoming = proposal.toPlayerId === myId;
+    const outgoing = proposal.fromPlayerId === myId;
+    const canRespond = proposal.status === "pending" && incoming && !me?.isMarketReady;
+    const canCancel = proposal.status === "pending" && outgoing && !me?.isMarketReady;
+    const actions = canRespond
+      ? `<div class="market-proposal-actions"><button type="button" class="secondary" data-market-proposal-action="accept" data-proposal-id="${escapeAttribute(proposal.id)}">ACEITAR</button><button type="button" class="market-decline-btn" data-market-proposal-action="decline" data-proposal-id="${escapeAttribute(proposal.id)}">RECUSAR</button></div>`
+      : canCancel
+        ? `<div class="market-proposal-actions"><button type="button" class="secondary" data-market-proposal-action="cancel" data-proposal-id="${escapeAttribute(proposal.id)}">CANCELAR PROPOSTA</button></div>`
+        : "";
+    return `
+      <article class="market-proposal-card ${proposal.status === "accepted" ? "is-accepted" : ""}">
+        <div class="market-proposal-players"><strong>${escapeHtml(proposal.fromPlayerName)}</strong><span>↔</span><strong>${escapeHtml(proposal.toPlayerName)}</strong></div>
+        <p><b>${escapeHtml(proposal.offeredCharacterName)}</b> por <b>${escapeHtml(proposal.requestedCharacterName)}</b></p>
+        <small class="market-proposal-status status-${escapeAttribute(proposal.status)}">${statusLabels[proposal.status] || "PROPOSTA"}</small>
+        ${actions}
+      </article>`;
+  }).join("");
 }
 
 function renderCaptainPicker(state) {
@@ -590,7 +682,7 @@ function renderCaptainPicker(state) {
     return;
   }
   $("captainPicker").innerHTML = team.map(character => `
-    <button class="captain-card ${String(character.id) === selectedId ? "selected" : ""}" data-captain-id="${escapeAttribute(character.id)}" type="button" aria-pressed="${String(character.id) === selectedId}">
+    <button class="captain-card ${String(character.id) === selectedId ? "selected" : ""}" data-captain-id="${escapeAttribute(character.id)}" type="button" aria-pressed="${String(character.id) === selectedId}" ${me?.isMarketReady ? "disabled" : ""}>
       <span class="captain-portrait">${characterPortraitMarkup(character, "captain-portrait-image", character.name)}</span>
       <span class="captain-copy"><strong>${escapeHtml(character.name)}</strong><small>${escapeHtml(character.form || "Forma base")}</small><em>${String(character.id) === selectedId ? "CAPITÃO ESCOLHIDO" : "ESCOLHER CAPITÃO"}</em></span>
       ${String(character.id) === selectedId ? '<span class="captain-check">✓</span>' : ""}
@@ -613,7 +705,7 @@ function renderTeamPositionEditor(state) {
   const lineup = team.map((character, index) => ({ ...character, teamIndex: Number.isInteger(character.teamIndex) ? character.teamIndex : index }))
     .sort((a, b) => (roleOrder[a.classKey] ?? 9) - (roleOrder[b.classKey] ?? 9));
   $("teamPositionEditor").innerHTML = lineup.map(character => `
-    <button class="position-card ${selectedTeamIndex === character.teamIndex ? "selected" : ""}" data-team-index="${character.teamIndex}" type="button" aria-pressed="${selectedTeamIndex === character.teamIndex}">
+    <button class="position-card ${selectedTeamIndex === character.teamIndex ? "selected" : ""}" data-team-index="${character.teamIndex}" type="button" aria-pressed="${selectedTeamIndex === character.teamIndex}" ${me?.isMarketReady ? "disabled" : ""}>
       <span class="position-role">${escapeHtml(character.classLabel || "Reserva")}</span>
       <span class="position-portrait">${characterPortraitMarkup(character, "position-portrait-image", character.name)}</span>
       <strong>${escapeHtml(character.name)} ${String(state?.players?.find(player => player.id === myId)?.captainId || "") === String(character.id) ? '<b class="captain-inline-tag">CAPITÃO</b>' : ""}</strong>
@@ -648,11 +740,7 @@ function renderTeams(state) {
       </article>`;
   }).join("");
 
-  if (state.phase !== "strategy") {
-    $("battleBtn").classList.add("hidden");
-    $("waitingBattle").classList.add("hidden");
-  }
-  if (state.phase === "battle" || state.phase === "finished") $("waitingBattle").classList.add("hidden");
+  // O botão de início foi substituído pela confirmação individual do mercado.
 }
 
 function renderBattle(state) {
@@ -829,17 +917,38 @@ function scheduleArenaStep() {
   }, delay);
 }
 
-function startArenaAnimation(data) {
-  stopArenaAnimation();
-  $("battleVictoryOverlay")?.classList.add("hidden");
-  $("battleVictoryOverlay")?.classList.remove("is-showing");
-  activeArena = { data, index: 0 };
+function showBattleMatchIntro(data) {
+  const intro = $("battleMatchIntro");
+  if (!intro) return;
+  $("battleMatchStage").textContent = data.stage === "final"
+    ? "GRANDE FINAL"
+    : data.stage === "liga" ? `LIGA · RODADA ${data.roundNumber}` : "DUELO 1×1";
+  $("battleMatchLeft").textContent = data.left.name.toUpperCase();
+  $("battleMatchRight").textContent = data.right.name.toUpperCase();
+  $("battleMatchDetail").textContent = data.totalMatches > 1
+    ? `CONFRONTO ${data.matchNumber} DE ${data.totalMatches} · AS EQUIPES VÃO ENTRAR NA ARENA`
+    : "OS DOIS ESQUADRÕES VÃO ENTRAR NA ARENA";
+  intro.classList.remove("hidden");
+  intro.classList.remove("is-showing");
+  void intro.offsetWidth;
+  intro.classList.add("is-showing");
+}
+
+function initializeArenaAnimation(elapsedActiveMs = 0) {
+  if (!activeArena) return;
+  const data = activeArena.data;
+  const intro = $("battleMatchIntro");
+  intro?.classList.add("hidden");
+  intro?.classList.remove("is-showing");
+  activeArena.index = 0;
+  activeArena.readySent = false;
+
   $("battleArenaLeftName").textContent = data.left.name;
   $("battleArenaRightName").textContent = data.right.name;
   $("battleTeamLeftTitle").textContent = `${data.left.name.toUpperCase()} · CAPITÃO: ${(data.left.captainName || "—").toUpperCase()}`;
   $("battleTeamRightTitle").textContent = `${data.right.name.toUpperCase()} · CAPITÃO: ${(data.right.captainName || "—").toUpperCase()}`;
   $("battleArenaStatus").textContent = `${data.format === "liga" ? "LIGA" : "DUELO"} · CONFRONTO ${data.matchNumber}`;
-  $("battleArenaClock").textContent = "PREPARAÇÃO";
+  $("battleArenaClock").textContent = "INÍCIO";
   const openingChance = Math.max(0.04, Math.min(0.96, Number(data.probabilityA ?? 0.5)));
   $("battleArenaProbability").style.width = `${openingChance * 100}%`;
   $("battleArenaProbabilityLabel").textContent = `${data.left.name} ${Math.round(openingChance * 100)}% · ${data.right.name} ${100 - Math.round(openingChance * 100)}%`;
@@ -850,8 +959,9 @@ function startArenaAnimation(data) {
   renderBattleSide("battleTeamRight", data.right, 1);
   $("battleArena").classList.add("arena-active");
   document.querySelectorAll("[data-battle-speed]").forEach(button => button.classList.toggle("selected", Number(button.dataset.battleSpeed) === battleSpeed));
+
   const stepDelay = Number(data.turnDelayMs) || 900;
-  const elapsedTurns = Math.min((data.turns || []).length, Math.floor(Math.max(0, Number(data.elapsedMs) || 0) / stepDelay));
+  const elapsedTurns = Math.min((data.turns || []).length, Math.floor(Math.max(0, elapsedActiveMs) / stepDelay));
   for (let index = 0; index < elapsedTurns; index += 1) {
     const turn = data.turns[index];
     activeArena.index = index + 1;
@@ -860,15 +970,40 @@ function startArenaAnimation(data) {
   scheduleArenaStep();
 }
 
+function startArenaAnimation(data) {
+  stopArenaAnimation();
+  $("battleVictoryOverlay")?.classList.add("hidden");
+  $("battleVictoryOverlay")?.classList.remove("is-showing");
+  activeArena = { data, index: 0, readySent: false, introTimer: null };
+
+  const introDuration = Math.max(0, Number(data.matchIntroMs) || 2400);
+  const elapsedMs = Math.max(0, Number(data.elapsedMs) || 0);
+  if (elapsedMs < introDuration) {
+    showBattleMatchIntro(data);
+    activeArena.introTimer = setTimeout(() => {
+      if (!activeArena) return;
+      activeArena.introTimer = null;
+      initializeArenaAnimation(0);
+    }, introDuration - elapsedMs);
+  } else {
+    $("battleMatchIntro")?.classList.add("hidden");
+    initializeArenaAnimation(elapsedMs - introDuration);
+  }
+}
+
 function stopArenaAnimation() {
   if (arenaTimer) clearTimeout(arenaTimer);
   arenaTimer = null;
+  if (activeArena?.introTimer) clearTimeout(activeArena.introTimer);
   activeArena = null;
+  $("battleMatchIntro")?.classList.add("hidden");
 }
 
 function finishArenaAnimation(event) {
   if (arenaTimer) clearTimeout(arenaTimer);
   arenaTimer = null;
+  if (activeArena?.introTimer) clearTimeout(activeArena.introTimer);
+  $("battleMatchIntro")?.classList.add("hidden");
   if (event.finalTeamA) event.finalTeamA.forEach(fighter => updateBattleFighterHp(0, fighter.id, fighter.hp, fighter.maxHp, fighter.hp <= 0 ? "NOCAUTE" : "FIM"));
   if (event.finalTeamB) event.finalTeamB.forEach(fighter => updateBattleFighterHp(1, fighter.id, fighter.hp, fighter.maxHp, fighter.hp <= 0 ? "NOCAUTE" : "FIM"));
   activeArena = null;
@@ -911,7 +1046,10 @@ function escapeAttribute(value) {
 }
 
 setInterval(() => {
-  if (!strategyDeadline) return;
-  const seconds = Math.max(0, Math.ceil((strategyDeadline - Date.now()) / 1000));
-  $("prepTimer").textContent = `A batalha começa sozinha em ${seconds} s`;
+  if (currentRoom?.phase !== "market" || !currentRoom.marketEndsAt) return;
+  const seconds = Math.max(0, Math.ceil((currentRoom.marketEndsAt - Date.now()) / 1000));
+  const minutes = Math.floor(seconds / 60);
+  const remainder = String(seconds % 60).padStart(2, "0");
+  const clock = $("marketCountdown");
+  if (clock) clock.textContent = `${String(minutes).padStart(2, "0")}:${remainder}`;
 }, 250);
