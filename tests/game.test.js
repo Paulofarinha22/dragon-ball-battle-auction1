@@ -889,7 +889,7 @@ test('V15 mantém o sorteio final quando ainda existe equipe incompleta', () => 
     code: 'OPEN01', mode: 'all', isPublic: false, hostId: 'a',
     phase: 'intermission', players, marketProposals: [],
     marketTimer: null, timer: null, botTimer: null, prepTimer: null,
-    auction: null, auctionIndex: 2,
+    auction: null, auctionIndex: 0,
     auctionOrder: [{ id: 'next', name: 'Próximo personagem' }],
     auctionReserve: [], auctionDiscarded: [], log: [], chat: [], result: null
   };
