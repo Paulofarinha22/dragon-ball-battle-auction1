@@ -755,7 +755,10 @@ function renderBattle(state) {
     $("battleProgressText").textContent = `FINAL · RODADA ${progress.roundNumber}/${progress.totalRounds} · DECISÃO ENTRE OS DOIS MELHORES DA LIGA.`;
   } else {
     const bye = progress.byeName ? ` · FOLGA: ${progress.byeName}` : "";
-    $("battleProgressText").textContent = `LIGA · RODADA ${progress.roundNumber}/${groupRounds} · PARTIDA ${progress.matchInRound}/${progress.matchesInRound} · CONFRONTO ${progress.completed}/${progress.total}${bye}.`;
+    const parallelLabel = Number(progress.parallelMatches) > 1
+      ? `${progress.parallelMatches} CONFRONTOS SIMULTÂNEOS`
+      : `PARTIDA ${progress.matchInRound}/${progress.matchesInRound}`;
+    $("battleProgressText").textContent = `LIGA · RODADA ${progress.roundNumber}/${groupRounds} · ${parallelLabel} · CONFRONTOS ${progress.completed}/${progress.total}${bye}.`;
   }
 
   $("leagueStandingsPanel").classList.toggle("hidden", !isLeague);
@@ -925,9 +928,11 @@ function showBattleMatchIntro(data) {
     : data.stage === "liga" ? `LIGA · RODADA ${data.roundNumber}` : "DUELO 1×1";
   $("battleMatchLeft").textContent = data.left.name.toUpperCase();
   $("battleMatchRight").textContent = data.right.name.toUpperCase();
-  $("battleMatchDetail").textContent = data.totalMatches > 1
-    ? `CONFRONTO ${data.matchNumber} DE ${data.totalMatches} · AS EQUIPES VÃO ENTRAR NA ARENA`
-    : "OS DOIS ESQUADRÕES VÃO ENTRAR NA ARENA";
+  $("battleMatchDetail").textContent = data.parallel
+    ? "SEU CONFRONTO ACONTECE SIMULTANEAMENTE COM OUTRA PARTIDA"
+    : data.totalMatches > 1
+      ? `CONFRONTO ${data.matchNumber} DE ${data.totalMatches} · AS EQUIPES VÃO ENTRAR NA ARENA`
+      : "OS DOIS ESQUADRÕES VÃO ENTRAR NA ARENA";
   intro.classList.remove("hidden");
   intro.classList.remove("is-showing");
   void intro.offsetWidth;
