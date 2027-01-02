@@ -1,4 +1,4 @@
-# Guia de balanceamento — Dragon Ball: Battle Auction 11.1.0
+# Guia de balanceamento — Dragon Ball: Battle Auction 12.0.0
 
 ## Objetivo
 
@@ -113,3 +113,10 @@ O combate não termina mais por limite de rodadas nem por comparação do HP res
 - Escolha do capitão destacada como primeira etapa obrigatória da preparação.
 - Ritmo padrão da batalha ajustado para 900 ms por ação (2×: 450 ms), com transição mais longa das barras de HP.
 - Extração de URLs de retrato ampliada para diferentes formatos de resposta da API e manutenção de avatar de contingência para imagens indisponíveis.
+
+
+## V12 — leilão único e mercado
+
+A sala não solicita mais uma continuidade específica. O catálogo combina personagens e formas válidos de Dragon Ball Z, filmes, GT e Super, mantendo a classificação técnica de cada personagem para não misturar versões incompatíveis. O leilão oferece exatamente cinco personagens por participante. Os itens sem comprador e os pulados são distribuídos aleatoriamente no fim para completar as equipes.
+
+Depois do leilão, os jogadores têm até cinco minutos para enviar propostas individuais de troca 1 por 1. O destinatário aceita ou recusa; o remetente pode cancelar. Personagens com propostas pendentes ficam reservados para evitar que o mesmo lutador participe de duas negociações simultâneas. Capitão, estratégia e formação também são definidos nessa fase. Ao marcar PRONTO, o jogador encerra suas negociações; quando todos estiverem prontos ou o limite de tempo terminar, as partidas começam automaticamente.
