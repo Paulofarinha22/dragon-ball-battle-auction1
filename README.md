@@ -1,6 +1,6 @@
-# Dragon Ball: Battle Auction — versão 12.0.0
+# Dragon Ball: Battle Auction — versão 13.0.0
 
-Jogo multiplayer de leilão e troca de personagens para navegador. O catálogo unificado combina personagens válidos de Dragon Ball Z, filmes, GT e Super. Cada jogador disputa cinco personagens no leilão, completa vagas restantes por sorteio, negocia no mercado por até cinco minutos e participa de auto-batalhas estratégicas 5 contra 5. A versão 12 mantém salas públicas, reconexão por sessão, bots de treinamento, chat, ferramentas de anfitrião, liga e duelo 1×1.
+Jogo multiplayer de leilão e troca de personagens para navegador. O catálogo unificado combina personagens válidos de Dragon Ball Z, filmes, GT e Super. Cada jogador disputa cinco personagens no leilão, completa vagas restantes por sorteio, negocia no mercado por até cinco minutos e participa de auto-batalhas estratégicas 5 contra 5. A versão 13 mantém salas públicas, reconexão por sessão, bots de treinamento, chat, ferramentas de anfitrião, liga e duelo 1×1.
 
 ## Requisitos
 
@@ -66,7 +66,7 @@ O combate não depende mais de esferas que se chocam. Cada lutador tem retrato, 
 - **Estratégias:** Equilibrada, Ofensiva, Defensiva e Tudo ou nada alteram atributos e comportamento.
 - **Resultado:** nocautes e proporção de HP restante definem o vencedor. Em caso de diferença mínima, o confronto pode terminar empatado.
 
-O combate continua até todos os personagens de uma equipe chegarem a 0 HP, com desgaste progressivo para evitar impasses, e oferece velocidade 1× ou 2×. O servidor sincroniza os navegadores conectados e aplica uma tolerância curta para que uma aba atrasada não segure toda a sala. O histórico mostra golpes, cura, esquiva, crítico, dano e nocaute. Em salas com mais de dois jogadores, a liga tem até cinco rodadas classificatórias e termina com uma final entre os dois primeiros: vitória vale 3 pontos, empate 1 e derrota 0.
+O combate continua até todos os personagens de uma equipe chegarem a 0 HP, com desgaste progressivo para evitar impasses. A velocidade padrão é 2×, mas cada jogador pode alternar para 1×. Em salas com mais de dois jogadores, os confrontos independentes de cada rodada acontecem simultaneamente: cada participante acompanha apenas a própria luta, e a rodada seguinte só começa quando todos os duelos terminam. A liga tem até cinco rodadas classificatórias e termina com uma final entre os dois primeiros: vitória vale 3 pontos, empate 1 e derrota 0.
 
 ## Tema e dispositivos
 
