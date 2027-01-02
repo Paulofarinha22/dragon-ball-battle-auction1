@@ -738,7 +738,7 @@ test('mercado abre com cinco minutos e termina automaticamente quando todos estÃ
     }));
     return {
       id, name: id.toUpperCase(), isBot: false, online: true, marketReady: false,
-      team, credits: 0, captainId: team[0].id, strategy: 'equilibrado',
+      team, credits: 0, captainId: null, strategy: null,
       lastActivityAt: Date.now(), lastHeartbeatAt: Date.now()
     };
   };
@@ -763,6 +763,10 @@ test('mercado abre com cinco minutos e termina automaticamente quando todos estÃ
   assert.equal(game.finishMarket(room, 'todos prontos'), true);
   assert.equal(room.phase, 'battle');
   assert.ok(room.battle.events.length >= 1);
+  for (const player of players.values()) {
+    assert.equal(player.strategy, 'equilibrado');
+    assert.equal(player.captainId, player.team[0].id);
+  }
 
   clearTimeout(room.battleTimer);
   if (room.marketTimer) clearTimeout(room.marketTimer);
