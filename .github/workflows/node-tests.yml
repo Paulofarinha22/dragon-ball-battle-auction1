@@ -8,6 +8,7 @@ on:
       - v12-universe-market
       - v13-simultaneous-rounds
       - v14-fixed-auction-pools
+      - v15-stop-auction-when-teams-full
   pull_request:
     branches:
       - main
