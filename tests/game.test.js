@@ -705,3 +705,23 @@ test('mercado reconhece os participantes prontos e espera os demais', () => {
   players.get('b').marketReady = true;
   assert.equal(game.allMarketPlayersReady(room), true);
 });
+
+
+test('interface V12 remove modos e apresenta mercado e chamada central', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+  const client = fs.readFileSync(path.join(__dirname, '..', 'public', 'client.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'style.css'), 'utf8');
+  assert.match(html, /id="marketPanel"/);
+  assert.match(html, /id="marketCountdown"/);
+  assert.match(html, /id="marketTargets"/);
+  assert.match(html, /id="marketProposals"/);
+  assert.match(html, /id="marketReadyBtn"/);
+  assert.doesNotMatch(html, /id="roomMode"/);
+  assert.match(html, /id="battleMatchIntro"/);
+  assert.match(client, /socket\.on\("market:respond"/);
+  assert.match(client, /function renderMarketTargets/);
+  assert.match(client, /function showBattleMatchIntro/);
+  assert.doesNotMatch(client, /\$\("battleBtn"\)\.addEventListener/);
+  assert.match(css, /\.battle-match-intro/);
+  assert.match(css, /backdrop-filter:blur\(10px\)/);
+});
