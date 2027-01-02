@@ -2099,7 +2099,7 @@ io.on("connection", socket => {
   socket.on("rooms:list", (_, cb) => cb?.({ ok: true, rooms: publicRooms() }));
 
   socket.on("room:create", ({ name, mode, sessionToken, isPublic = true }, cb) => {
-    const selectedMode = Object.prototype.hasOwnProperty.call(ROOM_MODES, mode) ? mode : "dbz_classico";
+    const selectedMode = "all";
     const token = normalizeSessionToken(sessionToken);
     const code = makeCode();
     const room = {
@@ -2117,6 +2117,9 @@ io.on("connection", socket => {
       timer: null,
       botTimer: null,
       battleTimer: null,
+      marketTimer: null,
+      marketEndsAt: null,
+      marketProposals: [],
       hostHandoffTimer: null,
       hostHandoff: null,
       battle: null,
@@ -2307,18 +2310,23 @@ io.on("connection", socket => {
     if (room.players.size < 2) return cb?.({ ok: false, error: "São necessários pelo menos 2 jogadores. Você também pode adicionar uma IA para treinar." });
     const disconnectedPlayer = [...room.players.values()].find(player => !player.isBot && !player.online);
     if (disconnectedPlayer) return cb?.({ ok: false, error: `Aguardando ${disconnectedPlayer.name} reconectar ou ser removido pelo anfitrião.` });
-    const modeCatalog = charactersForMode(room.mode);
+    const modeCatalog = charactersForMode("all");
     const requiredCharacters = room.players.size * TEAM_SIZE;
     if (modeCatalog.length < requiredCharacters) {
-      return cb?.({ ok: false, error: `O modo ${ROOM_MODES[room.mode].label} tem ${modeCatalog.length} personagens disponíveis, mas são necessários pelo menos ${requiredCharacters} para completar as equipes.` });
+      return cb?.({ ok: false, error: `O catálogo combinado tem ${modeCatalog.length} personagens, mas são necessários pelo menos ${requiredCharacters} para completar as equipes.` });
     }
-    const shuffledCatalog = shuffle(modeCatalog);
-    const initialQueueSize = Math.min(shuffledCatalog.length, requiredCharacters + room.players.size * 2);
-    room.auctionOrder = shuffledCatalog.slice(0, initialQueueSize);
-    room.auctionReserve = shuffledCatalog.slice(initialQueueSize);
+    try {
+      room.auctionOrder = buildAuctionQueue(modeCatalog, room.players.size);
+    } catch (error) {
+      return cb?.({ ok: false, error: error.message });
+    }
+    room.auctionReserve = [];
     room.auctionDiscarded = [];
     room.auctionIndex = 0;
-    log(room, `Leilão iniciado no modo ${ROOM_MODES[room.mode].label}: cada jogador precisa completar 5 personagens. Catálogo: ${modeCatalog.length} opções.`);
+    room.marketProposals = [];
+    room.marketEndsAt = null;
+    for (const participant of room.players.values()) participant.marketReady = false;
+    log(room, `Leilão do Universo Dragon Ball iniciado: ${requiredCharacters} personagens para ${room.players.size} participantes (5 por equipe). O catálogo tem ${modeCatalog.length} opções.`);
     startNextAuction(room);
     cb?.({ ok: true });
   });
@@ -2360,8 +2368,9 @@ io.on("connection", socket => {
     const host = findPlayer(room, socket);
     if (!host || room.hostId !== host.id || room.phase !== "finished") return cb?.({ ok: false, error: "Só o anfitrião pode pedir revanche ao fim da partida." });
     clearTimeout(room.battleTimer);
-    for (const player of room.players.values()) Object.assign(player, { team: [], credits: STARTING_CREDITS, captainId: null, strategy: null });
-    Object.assign(room, { phase: "lobby", auction: null, battle: null, result: null, auctionOrder: [], auctionIndex: 0 });
+    if (room.marketTimer) clearTimeout(room.marketTimer);
+    for (const player of room.players.values()) Object.assign(player, { team: [], credits: STARTING_CREDITS, captainId: null, strategy: null, marketReady: false });
+    Object.assign(room, { phase: "lobby", auction: null, battle: null, result: null, auctionOrder: [], auctionReserve: [], auctionDiscarded: [], auctionIndex: 0, marketTimer: null, marketEndsAt: null, marketProposals: [] });
     log(room, "Revanche! A sala voltou para a espera.");
     broadcast(room);
     broadcastPublicRooms();
@@ -2394,11 +2403,61 @@ io.on("connection", socket => {
     cb?.({ ok: true, voted: !passed, passed });
   });
 
+  socket.on("market:propose", ({ toPlayerId, offeredCharacterId, requestedCharacterId }, cb) => {
+    const room = findRoom(socket);
+    const player = findPlayer(room, socket);
+    if (!room || !player) return cb?.({ ok: false, error: "Entre em uma sala primeiro." });
+    const result = createMarketProposal(room, player.id, toPlayerId, offeredCharacterId, requestedCharacterId);
+    if (!result.ok) return cb?.(result);
+    recordPlayerActivity(player);
+    log(room, `${player.name} propôs trocar ${result.proposal.offeredCharacterName} por ${result.proposal.requestedCharacterName} de ${result.proposal.toPlayerName}.`);
+    broadcast(room);
+    cb?.({ ok: true, proposalId: result.proposal.id });
+  });
+
+  socket.on("market:respond", ({ proposalId, action }, cb) => {
+    const room = findRoom(socket);
+    const player = findPlayer(room, socket);
+    if (!room || !player) return cb?.({ ok: false, error: "Entre em uma sala primeiro." });
+    const result = resolveMarketProposal(room, player.id, proposalId, action);
+    if (!result.ok) return cb?.(result);
+    recordPlayerActivity(player);
+    const proposal = result.proposal;
+    if (action === "accept") {
+      log(room, `${proposal.fromPlayerName} e ${proposal.toPlayerName} trocaram ${proposal.offeredCharacterName} por ${proposal.requestedCharacterName}.`);
+    } else if (action === "decline") {
+      log(room, `${player.name} recusou a proposta de ${proposal.fromPlayerName}.`);
+    } else {
+      log(room, `${player.name} cancelou a proposta enviada para ${proposal.toPlayerName}.`);
+    }
+    broadcast(room);
+    cb?.({ ok: true, status: proposal.status });
+  });
+
+  socket.on("market:ready", (_, cb) => {
+    const room = findRoom(socket);
+    const player = findPlayer(room, socket);
+    if (!room || room.phase !== "market" || !player) return cb?.({ ok: false, error: "O mercado não está aberto." });
+    if (player.marketReady) return cb?.({ ok: false, error: "Você já confirmou que não quer mais negociar." });
+    const hasCaptain = player.team.some(character => String(character.id) === String(player.captainId));
+    if (!player.strategy || !hasCaptain) {
+      return cb?.({ ok: false, error: "Escolha uma estratégia e um capitão antes de marcar PRONTO." });
+    }
+    player.marketReady = true;
+    const closed = cancelPendingMarketProposals(room, player.id, "cancelled-ready");
+    log(room, `${player.name} marcou PRONTO e encerrou suas negociações${closed ? ` (${closed} proposta(s) encerrada(s))` : ""}.`);
+    recordPlayerActivity(player);
+    broadcast(room);
+    if (allMarketPlayersReady(room)) finishMarket(room, "todos prontos");
+    cb?.({ ok: true });
+  });
+
   socket.on("team:swap", ({ fromIndex, toIndex }, cb) => {
     const room = findRoom(socket);
     const player = findPlayer(room, socket);
-    if (!room || room.phase !== "strategy") return cb?.({ ok: false, error: "A troca de posições só pode ser feita na preparação tática." });
+    if (!room || room.phase !== "market") return cb?.({ ok: false, error: "A formação só pode ser ajustada durante o mercado." });
     if (!player) return cb?.({ ok: false, error: "Jogador não encontrado." });
+    if (player.marketReady) return cb?.({ ok: false, error: "Você já confirmou que não quer mais negociar." });
     const from = Number(fromIndex);
     const to = Number(toIndex);
     if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to < 0 || from >= player.team.length || to >= player.team.length || from === to) {
@@ -2419,9 +2478,10 @@ io.on("connection", socket => {
   socket.on("strategy:set", ({ strategy }, cb) => {
     const room = findRoom(socket);
     const player = findPlayer(room, socket);
-    if (!room || room.phase !== "strategy") return cb?.({ ok: false, error: "A escolha de estratégia não está aberta." });
+    if (!room || room.phase !== "market") return cb?.({ ok: false, error: "A estratégia só pode ser escolhida durante o mercado." });
     if (!Object.prototype.hasOwnProperty.call(STRATEGIES, strategy)) return cb?.({ ok: false, error: "Estratégia inválida." });
     if (!player) return cb?.({ ok: false, error: "Jogador não encontrado." });
+    if (player.marketReady) return cb?.({ ok: false, error: "Você já confirmou que não quer mais negociar." });
     player.strategy = strategy;
     recordPlayerActivity(player);
     log(room, `${player.name} escolheu a estratégia ${STRATEGIES[strategy].label}.`);
@@ -2432,8 +2492,9 @@ io.on("connection", socket => {
   socket.on("captain:set", ({ characterId }, cb) => {
     const room = findRoom(socket);
     const player = findPlayer(room, socket);
-    if (!room || room.phase !== "strategy") return cb?.({ ok: false, error: "A escolha do capitão só está disponível após o leilão." });
+    if (!room || room.phase !== "market") return cb?.({ ok: false, error: "O capitão só pode ser escolhido durante o mercado." });
     if (!player) return cb?.({ ok: false, error: "Jogador não encontrado." });
+    if (player.marketReady) return cb?.({ ok: false, error: "Você já confirmou que não quer mais negociar." });
     const selected = player.team.find(character => String(character.id) === String(characterId));
     if (!selected) return cb?.({ ok: false, error: "Escolha um personagem que pertença ao seu esquadrão." });
     player.captainId = selected.id;
@@ -2463,7 +2524,7 @@ io.on("connection", socket => {
     const host = findPlayer(room, socket);
     if (!room || !host) return cb?.({ ok: false, error: "Sala não encontrada." });
     if (room.hostId !== host.id) return cb?.({ ok: false, error: "Somente o anfitrião pode iniciar a batalha." });
-    if (room.phase !== "strategy") return cb?.({ ok: false, error: "Finalize o leilão e escolha as estratégias primeiro." });
+    if (room.phase !== "market") return cb?.({ ok: false, error: "A partida começa automaticamente quando o mercado termina." });
     if (room.players.size < 2) return cb?.({ ok: false, error: "São necessários pelo menos 2 jogadores." });
     const missingStrategy = [...room.players.values()].find(player => !player.strategy);
     if (missingStrategy) return cb?.({ ok: false, error: `Aguardando ${missingStrategy.name} escolher uma estratégia.` });
@@ -2623,6 +2684,7 @@ function createPlayer(name, sessionToken, socket, options = {}) {
     isBot: Boolean(options.isBot),
     lastActivityAt: Date.now(),
     lastHeartbeatAt: Date.now(),
+    marketReady: false,
     disconnectTimer: null
   };
 }
@@ -2676,7 +2738,17 @@ module.exports = {
   restoreHostAfterReconnect,
   VICTORY_ANIMATION_MS,
   BETWEEN_CONFRONTS_MS,
+  MARKET_DURATION_MS,
+  MATCH_INTRO_MS,
   HOST_HANDOFF_DELAY_MS,
+  buildAuctionQueue,
+  completeTeamsRandomly,
+  startMarket,
+  allMarketPlayersReady,
+  finishMarket,
+  createMarketProposal,
+  resolveMarketProposal,
+  cancelPendingMarketProposals,
   io,
   ROOM_MODES
 };
