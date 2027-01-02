@@ -909,8 +909,8 @@ function publicRoom(room) {
     marketParticipantCount: room.players.size,
     marketProposals,
     mode: room.mode,
-    modeLabel: ROOM_MODES[room.mode]?.label || ROOM_MODES.dbz_classico.label,
-    modeDescription: ROOM_MODES[room.mode]?.description || ROOM_MODES.dbz_classico.description,
+    modeLabel: ROOM_MODES.all.label,
+    modeDescription: ROOM_MODES.all.description,
     catalogSize: charactersForMode(room.mode).length,
     catalogSource: CATALOG_SOURCE,
     players: [...room.players.values()].map(player => ({
@@ -2648,6 +2648,11 @@ function removePlayer(room, player, reason = "saiu da sala") {
   if (room.hostHandoff && [room.hostHandoff.originalHostId, room.hostHandoff.actingHostId].includes(player.id)) {
     room.hostHandoff = null;
   }
+  if (room.phase === "auction" || room.phase === "intermission") {
+    room.auctionDiscarded ||= [];
+    room.auctionDiscarded.push(...(player.team || []));
+  }
+  cancelPendingMarketProposals(room, player.id, "cancelled-player-left");
   room.players.delete(player.id);
   if (room.auction?.passVotes) room.auction.passVotes.delete(player.id);
   if (room.battle?.readyPlayers) room.battle.readyPlayers.delete(player.id);
@@ -2662,9 +2667,13 @@ function removePlayer(room, player, reason = "saiu da sala") {
     if (room.botTimer) clearTimeout(room.botTimer);
     if (room.battle?.readyGraceTimer) clearTimeout(room.battle.readyGraceTimer);
     if (room.hostHandoffTimer) clearTimeout(room.hostHandoffTimer);
+    if (room.marketTimer) clearTimeout(room.marketTimer);
     rooms.delete(room.code);
   } else {
     broadcast(room);
+    if (room.phase === "market" && room.players.size >= 2 && allMarketPlayersReady(room)) {
+      finishMarket(room, "todos prontos");
+    }
   }
   broadcastPublicRooms();
 }
