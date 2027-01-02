@@ -675,3 +675,33 @@ test('proposta aceita troca somente depois da confirmação do destinatário', (
   assert.equal(from.team[0].name, 'Vegeta');
   assert.equal(to.team[0].name, 'Freeza');
 });
+
+
+test('proposta pode ser recusada ou cancelada e a prontidão encerra pendências', () => {
+  const makeTeam = prefix => [1, 2, 3, 4, 5].map(n => ({ id: `${prefix}-${n}`, name: `${prefix} ${n}` }));
+  const a = { id: 'a', name: 'A', isBot: false, online: true, marketReady: false, team: makeTeam('A') };
+  const b = { id: 'b', name: 'B', isBot: false, online: true, marketReady: false, team: makeTeam('B') };
+  const room = { phase: 'market', players: new Map([['a', a], ['b', b]]), marketProposals: [] };
+  const first = game.createMarketProposal(room, 'a', 'b', 'A-1', 'B-1');
+  assert.equal(game.resolveMarketProposal(room, 'b', first.proposal.id, 'decline').proposal.status, 'declined');
+  const second = game.createMarketProposal(room, 'a', 'b', 'A-1', 'B-1');
+  assert.equal(game.resolveMarketProposal(room, 'b', second.proposal.id, 'cancel').ok, false);
+  assert.equal(game.resolveMarketProposal(room, 'a', second.proposal.id, 'cancel').proposal.status, 'cancelled');
+  const third = game.createMarketProposal(room, 'a', 'b', 'A-2', 'B-2');
+  assert.equal(game.cancelPendingMarketProposals(room, 'b', 'cancelled-ready'), 1);
+  assert.equal(third.proposal.status, 'cancelled-ready');
+});
+
+test('mercado reconhece os participantes prontos e espera os demais', () => {
+  const players = new Map([
+    ['a', { id: 'a', isBot: false, marketReady: false }],
+    ['b', { id: 'b', isBot: false, marketReady: false }],
+    ['bot', { id: 'bot', isBot: true, marketReady: true }]
+  ]);
+  const room = { players };
+  assert.equal(game.allMarketPlayersReady(room), false);
+  players.get('a').marketReady = true;
+  assert.equal(game.allMarketPlayersReady(room), false);
+  players.get('b').marketReady = true;
+  assert.equal(game.allMarketPlayersReady(room), true);
+});
