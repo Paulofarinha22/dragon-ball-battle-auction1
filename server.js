@@ -1221,6 +1221,13 @@ function finishMarket(room, reason = "todos prontos") {
     }
   }
   room.marketEndsAt = null;
+  if (room.players.size < 2) {
+    room.phase = "finished";
+    room.result = [];
+    log(room, "O mercado terminou, mas a sala ficou com menos de dois participantes. Não foi iniciada uma partida.");
+    broadcast(room);
+    return true;
+  }
   log(room, reason === "tempo esgotado"
     ? "O tempo de 5 minutos do mercado acabou. As propostas pendentes expiraram e a batalha vai começar."
     : "Todos os jogadores confirmaram que não querem mais negociar. A batalha vai começar.");
@@ -2669,11 +2676,11 @@ function removePlayer(room, player, reason = "saiu da sala") {
     if (room.hostHandoffTimer) clearTimeout(room.hostHandoffTimer);
     if (room.marketTimer) clearTimeout(room.marketTimer);
     rooms.delete(room.code);
+  } else if (room.phase === "market" && room.players.size < 2) {
+    finishMarket(room, "participantes insuficientes");
   } else {
     broadcast(room);
-    if (room.phase === "market" && room.players.size >= 2 && allMarketPlayersReady(room)) {
-      finishMarket(room, "todos prontos");
-    }
+    if (room.phase === "market" && allMarketPlayersReady(room)) finishMarket(room, "todos prontos");
   }
   broadcastPublicRooms();
 }
