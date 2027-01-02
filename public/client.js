@@ -923,17 +923,38 @@ function scheduleArenaStep() {
   }, delay);
 }
 
-function startArenaAnimation(data) {
-  stopArenaAnimation();
-  $("battleVictoryOverlay")?.classList.add("hidden");
-  $("battleVictoryOverlay")?.classList.remove("is-showing");
-  activeArena = { data, index: 0 };
+function showBattleMatchIntro(data) {
+  const intro = $("battleMatchIntro");
+  if (!intro) return;
+  $("battleMatchStage").textContent = data.stage === "final"
+    ? "GRANDE FINAL"
+    : data.stage === "liga" ? `LIGA · RODADA ${data.roundNumber}` : "DUELO 1×1";
+  $("battleMatchLeft").textContent = data.left.name.toUpperCase();
+  $("battleMatchRight").textContent = data.right.name.toUpperCase();
+  $("battleMatchDetail").textContent = data.totalMatches > 1
+    ? `CONFRONTO ${data.matchNumber} DE ${data.totalMatches} · AS EQUIPES VÃO ENTRAR NA ARENA`
+    : "OS DOIS ESQUADRÕES VÃO ENTRAR NA ARENA";
+  intro.classList.remove("hidden");
+  intro.classList.remove("is-showing");
+  void intro.offsetWidth;
+  intro.classList.add("is-showing");
+}
+
+function initializeArenaAnimation(elapsedActiveMs = 0) {
+  if (!activeArena) return;
+  const data = activeArena.data;
+  const intro = $("battleMatchIntro");
+  intro?.classList.add("hidden");
+  intro?.classList.remove("is-showing");
+  activeArena.index = 0;
+  activeArena.readySent = false;
+
   $("battleArenaLeftName").textContent = data.left.name;
   $("battleArenaRightName").textContent = data.right.name;
   $("battleTeamLeftTitle").textContent = `${data.left.name.toUpperCase()} · CAPITÃO: ${(data.left.captainName || "—").toUpperCase()}`;
   $("battleTeamRightTitle").textContent = `${data.right.name.toUpperCase()} · CAPITÃO: ${(data.right.captainName || "—").toUpperCase()}`;
   $("battleArenaStatus").textContent = `${data.format === "liga" ? "LIGA" : "DUELO"} · CONFRONTO ${data.matchNumber}`;
-  $("battleArenaClock").textContent = "PREPARAÇÃO";
+  $("battleArenaClock").textContent = "INÍCIO";
   const openingChance = Math.max(0.04, Math.min(0.96, Number(data.probabilityA ?? 0.5)));
   $("battleArenaProbability").style.width = `${openingChance * 100}%`;
   $("battleArenaProbabilityLabel").textContent = `${data.left.name} ${Math.round(openingChance * 100)}% · ${data.right.name} ${100 - Math.round(openingChance * 100)}%`;
@@ -944,8 +965,9 @@ function startArenaAnimation(data) {
   renderBattleSide("battleTeamRight", data.right, 1);
   $("battleArena").classList.add("arena-active");
   document.querySelectorAll("[data-battle-speed]").forEach(button => button.classList.toggle("selected", Number(button.dataset.battleSpeed) === battleSpeed));
+
   const stepDelay = Number(data.turnDelayMs) || 900;
-  const elapsedTurns = Math.min((data.turns || []).length, Math.floor(Math.max(0, Number(data.elapsedMs) || 0) / stepDelay));
+  const elapsedTurns = Math.min((data.turns || []).length, Math.floor(Math.max(0, elapsedActiveMs) / stepDelay));
   for (let index = 0; index < elapsedTurns; index += 1) {
     const turn = data.turns[index];
     activeArena.index = index + 1;
@@ -954,15 +976,40 @@ function startArenaAnimation(data) {
   scheduleArenaStep();
 }
 
+function startArenaAnimation(data) {
+  stopArenaAnimation();
+  $("battleVictoryOverlay")?.classList.add("hidden");
+  $("battleVictoryOverlay")?.classList.remove("is-showing");
+  activeArena = { data, index: 0, readySent: false, introTimer: null };
+
+  const introDuration = Math.max(0, Number(data.matchIntroMs) || 2400);
+  const elapsedMs = Math.max(0, Number(data.elapsedMs) || 0);
+  if (elapsedMs < introDuration) {
+    showBattleMatchIntro(data);
+    activeArena.introTimer = setTimeout(() => {
+      if (!activeArena) return;
+      activeArena.introTimer = null;
+      initializeArenaAnimation(0);
+    }, introDuration - elapsedMs);
+  } else {
+    $("battleMatchIntro")?.classList.add("hidden");
+    initializeArenaAnimation(elapsedMs - introDuration);
+  }
+}
+
 function stopArenaAnimation() {
   if (arenaTimer) clearTimeout(arenaTimer);
   arenaTimer = null;
+  if (activeArena?.introTimer) clearTimeout(activeArena.introTimer);
   activeArena = null;
+  $("battleMatchIntro")?.classList.add("hidden");
 }
 
 function finishArenaAnimation(event) {
   if (arenaTimer) clearTimeout(arenaTimer);
   arenaTimer = null;
+  if (activeArena?.introTimer) clearTimeout(activeArena.introTimer);
+  $("battleMatchIntro")?.classList.add("hidden");
   if (event.finalTeamA) event.finalTeamA.forEach(fighter => updateBattleFighterHp(0, fighter.id, fighter.hp, fighter.maxHp, fighter.hp <= 0 ? "NOCAUTE" : "FIM"));
   if (event.finalTeamB) event.finalTeamB.forEach(fighter => updateBattleFighterHp(1, fighter.id, fighter.hp, fighter.maxHp, fighter.hp <= 0 ? "NOCAUTE" : "FIM"));
   activeArena = null;
