@@ -121,21 +121,9 @@ try {
   if (savedName) nameInput.value = savedName;
 } catch { /* armazenamento indisponível */ }
 
-function updateRoomModeDescription() {
-  const descriptions = {
-    dbz_classico: "Saiyajins, Freeza, Androides, Cell e Majin Boo.",
-    gt: "Super Saiyajin 4, Baby, Super 17 e Dragões Malignos.",
-    super: "Deuses, torneios universais, Zamasu, Broly e Super Hero."
-  };
-  $("roomModeDescription").textContent = descriptions[$("roomMode").value] || descriptions.dbz_classico;
-}
-
-$("roomMode").addEventListener("change", updateRoomModeDescription);
-updateRoomModeDescription();
-
 function createRoom() {
   showError("");
-  socket.emit("room:create", { name: nameInput.value, mode: $("roomMode").value, sessionToken, isPublic: $("isPublicRoom").checked }, response => {
+  socket.emit("room:create", { name: nameInput.value, sessionToken, isPublic: $("isPublicRoom").checked }, response => {
     if (!response?.ok) return showError(response?.error || "Não foi possível criar a sala.");
     enterRoom(response);
   });
@@ -188,6 +176,42 @@ $("chatForm").addEventListener("submit", event => {
   socket.emit("room:chat", { text: message }, response => {
     if (!response?.ok) showError(response?.error || "Não foi possível enviar a mensagem.", "entryError");
     else $("chatInput").value = "";
+  });
+});
+
+$("marketTargets").addEventListener("click", event => {
+  const button = event.target.closest("[data-market-propose]");
+  if (!button || button.disabled) return;
+  const card = button.closest("[data-market-target-card]");
+  const offeredCharacterId = card?.querySelector("[data-market-offer]")?.value;
+  const requestedCharacterId = card?.querySelector("[data-market-request]")?.value;
+  if (!offeredCharacterId || !requestedCharacterId) {
+    showError("Escolha os dois personagens da proposta.", "marketReadyStatus");
+    return;
+  }
+  button.disabled = true;
+  socket.emit("market:propose", {
+    toPlayerId: button.dataset.marketPropose,
+    offeredCharacterId,
+    requestedCharacterId
+  }, response => {
+    button.disabled = false;
+    if (!response?.ok) showError(response?.error || "Não foi possível enviar a proposta.", "marketReadyStatus");
+  });
+});
+
+$("marketProposals").addEventListener("click", event => {
+  const button = event.target.closest("[data-market-proposal-action]");
+  if (!button || button.disabled) return;
+  const action = button.dataset.marketProposalAction;
+  socket.emit("market:respond", { proposalId: button.dataset.proposalId, action }, response => {
+    if (!response?.ok) showError(response?.error || "Não foi possível responder à proposta.", "marketReadyStatus");
+  });
+});
+
+$("marketReadyBtn").addEventListener("click", () => {
+  socket.emit("market:ready", {}, response => {
+    if (!response?.ok) showError(response?.error || "Não foi possível confirmar sua prontidão.", "marketReadyStatus");
   });
 });
 
