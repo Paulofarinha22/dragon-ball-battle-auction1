@@ -833,23 +833,16 @@ function startBattle(room) {
   room.marketTimer = null;
   const battle = buildBattle(room);
   room.battle = {
-    events: battle.events,
-    results: battle.results,
-    format: battle.format,
-    leagueRounds: battle.leagueRounds || 0,
-    liveStandings: battle.initialStandings || [],
-    index: 0,
-    completed: 0,
-    currentEvent: null,
-    currentStartedAt: null,
-    readyPlayers: new Set(),
-    readyGraceTimer: null,
-    roundFinished: false
+    events: battle.events, results: battle.results, format: battle.format,
+    leagueRounds: battle.leagueRounds || 0, liveStandings: battle.initialStandings || [],
+    index: 0, completed: 0, currentEvent: null, currentStartedAt: null,
+    activeMatches: new Map(), batchMatchNumbers: [], batchCompleted: 0,
+    readyPlayers: new Set(), readyGraceTimer: null, roundFinished: false
   };
   room.result = null;
   room.phase = "battle";
   log(room, battle.format === "liga"
-    ? `A liga começou! ${room.players.size} participantes, até ${battle.leagueRounds} rodadas classificatórias e uma final.`
+    ? `A liga começou! ${room.players.size} participantes, até ${battle.leagueRounds} rodadas classificatórias e uma final. Os confrontos de cada rodada acontecem simultaneamente.`
     : "O duelo 1×1 começou! Os esquadrões irão se enfrentar na arena.");
   broadcast(room);
   room.battleTimer = setTimeout(() => playBattle(room), 900);
@@ -2029,28 +2022,79 @@ function battleArenaPayload(event) {
   };
 }
 
+function battleBatchKey(event) {
+  return `${event.stage}:${event.roundNumber}`;
+}
+
+function buildBattleBatches(events) {
+  const batches = [];
+  for (const event of events || []) {
+    const key = battleBatchKey(event);
+    let batch = batches[batches.length - 1];
+    if (!batch || batch.key !== key) {
+      batch = { key, stage: event.stage, roundNumber: event.roundNumber, events: [] };
+      batches.push(batch);
+    }
+    batch.events.push(event);
+  }
+  return batches;
+}
+
+function emitToMatchPlayers(room, eventName, payload, event) {
+  for (const playerId of [event.left.id, event.right.id]) {
+    const player = room.players.get(playerId);
+    if (player?.socketId && player.online !== false) io.to(player.socketId).emit(eventName, payload);
+  }
+}
+
 function playBattle(room) {
   if (!room.battle || room.phase !== "battle") return;
-  if (room.battle.index < room.battle.events.length) {
-    const event = room.battle.events[room.battle.index++];
-    room.battle.currentEvent = event;
-    room.battle.currentStartedAt = Date.now();
-    room.battle.readyPlayers = new Set([...room.players.values()].filter(player => player.isBot).map(player => player.id));
-    room.battle.roundFinished = false;
-    io.to(room.code).emit("battle:arena:start", battleArenaPayload(event));
+  const battle = room.battle;
+  if (battle.activeMatches?.size) return;
+  if (battle.index >= battle.events.length) {
+    room.result = battle.results;
+    room.phase = "finished";
+    log(room, `A arena chegou ao fim! ${room.result[0]?.name || "Ninguém"} conquistou o primeiro lugar.`);
     broadcast(room);
-    // Segurança longa: não interromper a animação normal antes de os HP chegarem a zero.
-    const expectedDuration = MATCH_INTRO_MS + (event.turns || []).length * BATTLE_TURN_DELAY_MS;
-    const watchdogMs = Math.min(180_000, Math.max(MIN_BATTLE_WATCHDOG_MS, expectedDuration + BATTLE_WATCHDOG_EXTRA_MS));
-    room.battleTimer = setTimeout(() => finishBattleRound(room), watchdogMs);
     return;
   }
-
-  room.result = room.battle.results;
-  room.phase = "finished";
-  const champion = room.result[0];
-  log(room, `A arena chegou ao fim! ${champion?.name || "Ninguém"} conquistou o primeiro lugar.`);
+  const firstEvent = battle.events[battle.index];
+  const key = battleBatchKey(firstEvent);
+  const batch = [];
+  while (battle.index < battle.events.length && battleBatchKey(battle.events[battle.index]) === key) {
+    batch.push(battle.events[battle.index++]);
+  }
+  battle.currentEvent = firstEvent;
+  battle.currentStartedAt = Date.now();
+  battle.activeMatches = new Map();
+  battle.batchMatchNumbers = batch.map(event => event.matchNumber);
+  battle.batchCompleted = 0;
+  battle.roundFinished = false;
+  for (const event of batch) {
+    const readyPlayers = new Set([event.left.id, event.right.id].filter(id => {
+      const player = room.players.get(id);
+      return player?.isBot || !player || player.online === false;
+    }));
+    const match = { event, startedAt: Date.now(), readyPlayers, finished: false, watchdog: null, readyGraceTimer: null };
+    battle.activeMatches.set(event.matchNumber, match);
+    emitToMatchPlayers(room, "battle:arena:start", battleArenaPayload(event), event);
+    const expectedDuration = MATCH_INTRO_MS + (event.turns || []).length * BATTLE_TURN_DELAY_MS;
+    const watchdogMs = Math.min(180_000, Math.max(MIN_BATTLE_WATCHDOG_MS, expectedDuration + BATTLE_WATCHDOG_EXTRA_MS));
+    match.watchdog = setTimeout(() => finishBattleMatch(room, event.matchNumber), watchdogMs);
+  }
+  log(room, batch.length > 1
+    ? `Rodada ${firstEvent.roundNumber}: ${batch.length} confrontos começaram simultaneamente.`
+    : firstEvent.stage === "final" ? "A GRANDE FINAL começou!" : "Um novo confronto começou.");
   broadcast(room);
+}
+
+function areMatchPlayersReady(room, match) {
+  if (!room || room.phase !== "battle" || !match || match.finished) return false;
+  const requiredIds = [match.event.left.id, match.event.right.id].filter(id => {
+    const player = room.players.get(id);
+    return player && !player.isBot && player.online !== false;
+  });
+  return requiredIds.length > 0 && requiredIds.every(id => match.readyPlayers.has(id));
 }
 
 function areAllBattlePlayersReady(room) {
@@ -2061,38 +2105,41 @@ function areAllBattlePlayersReady(room) {
   return requiredIds.length > 0 && requiredIds.every(id => room.battle.readyPlayers?.has(id));
 }
 
-function finishBattleRound(room) {
-  if (!room.battle || room.phase !== "battle" || !room.battle.currentEvent || room.battle.roundFinished) return;
-  room.battle.roundFinished = true;
-  if (room.battleTimer) clearTimeout(room.battleTimer);
-  if (room.battle.readyGraceTimer) clearTimeout(room.battle.readyGraceTimer);
-  room.battleTimer = null;
-  room.battle.readyGraceTimer = null;
-  const event = room.battle.currentEvent;
-  io.to(room.code).emit("battle:arena:end", {
+function finishBattleMatch(room, matchNumber) {
+  const battle = room?.battle;
+  const match = battle?.activeMatches?.get(matchNumber);
+  if (!battle || room.phase !== "battle" || !match || match.finished) return false;
+  match.finished = true;
+  clearTimeout(match.watchdog);
+  clearTimeout(match.readyGraceTimer);
+  const event = match.event;
+  emitToMatchPlayers(room, "battle:arena:end", {
     winnerId: event.winnerId,
     left: { id: event.left.id, name: event.left.name },
     right: { id: event.right.id, name: event.right.name },
-    finalTeamA: event.finalTeamA,
-    finalTeamB: event.finalTeamB,
-    score: event.score,
-    text: event.text,
-    stage: event.stage,
-    roundNumber: event.roundNumber,
-    finalists: event.finalists || []
-  });
-  room.battle.liveStandings = event.standingsAfter || room.battle.liveStandings || [];
-  if (event.stage === "liga" && event.matchInRound === event.matchesInRound) {
-    log(room, `Rodada ${event.roundNumber}/${event.totalRounds - 1} concluída. A classificação foi atualizada.`);
-  } else if (event.stage === "final") {
+    finalTeamA: event.finalTeamA, finalTeamB: event.finalTeamB,
+    score: event.score, text: event.text, stage: event.stage,
+    roundNumber: event.roundNumber, finalists: event.finalists || []
+  }, event);
+  battle.liveStandings = event.standingsAfter || battle.liveStandings || [];
+  if (event.stage === "final") {
     const champion = event.finalists?.find(finalist => finalist.id === event.winnerId);
     log(room, `FINAL CONCLUÍDA! ${champion?.name || "O campeão"} venceu a decisão.`);
   }
   log(room, event.text);
-  room.battle.completed++;
-  room.battle.currentEvent = null;
-  broadcast(room);
-  room.battleTimer = setTimeout(() => playBattle(room), BETWEEN_CONFRONTS_MS);
+  battle.completed++;
+  battle.batchCompleted++;
+  if (battle.batchCompleted >= battle.batchMatchNumbers.length) {
+    battle.activeMatches.clear();
+    battle.currentEvent = null;
+    battle.currentStartedAt = null;
+    if (event.stage === "liga") log(room, `Rodada ${event.roundNumber}/${event.totalRounds - 1} concluída. Todos os confrontos terminaram e a classificação foi atualizada.`);
+    broadcast(room);
+    room.battleTimer = setTimeout(() => playBattle(room), BETWEEN_CONFRONTS_MS);
+  } else {
+    broadcast(room);
+  }
+  return true;
 }
 
 function normalizeSessionToken(value) {
@@ -2202,13 +2249,12 @@ io.on("connection", socket => {
     restoreHostAfterReconnect(room, player);
     socket.data.playerId = player.id;
     socket.join(room.code);
-    const currentEvent = room.battle?.currentEvent || null;
-    const elapsedMs = currentEvent && room.battle?.currentStartedAt ? Math.max(0, Date.now() - room.battle.currentStartedAt) : 0;
+    const activeMatch = [...(room.battle?.activeMatches?.values() || [])].find(match =>
+      match.event.left.id === player.id || match.event.right.id === player.id);
+    const currentEvent = activeMatch?.event || null;
+    const elapsedMs = activeMatch ? Math.max(0, Date.now() - activeMatch.startedAt) : 0;
     cb?.({
-      ok: true,
-      code: room.code,
-      playerId: player.id,
-      sessionToken: token,
+      ok: true, code: room.code, playerId: player.id, sessionToken: token,
       state: publicRoom(room),
       battleEvent: currentEvent ? { ...battleArenaPayload(currentEvent), elapsedMs } : null
     });
@@ -2514,16 +2560,16 @@ io.on("connection", socket => {
   socket.on("battle:arena:ready", () => {
     const room = findRoom(socket);
     const player = findPlayer(room, socket);
-    if (!room || !player || room.phase !== "battle" || !room.battle?.currentEvent || room.battle.roundFinished) return;
-    room.battle.readyPlayers ||= new Set();
-    room.battle.readyPlayers.add(player.id);
-    if (areAllBattlePlayersReady(room)) {
-      finishBattleRound(room);
+    if (!room || !player || room.phase !== "battle" || !room.battle?.activeMatches) return;
+    const match = [...room.battle.activeMatches.values()].find(candidate =>
+      candidate.event.left.id === player.id || candidate.event.right.id === player.id);
+    if (!match || match.finished) return;
+    match.readyPlayers.add(player.id);
+    if (areMatchPlayersReady(room, match)) {
+      finishBattleMatch(room, match.event.matchNumber);
       return;
     }
-    if (!room.battle.readyGraceTimer) {
-      room.battle.readyGraceTimer = setTimeout(() => finishBattleRound(room), READY_GRACE_MS);
-    }
+    if (!match.readyGraceTimer) match.readyGraceTimer = setTimeout(() => finishBattleMatch(room, match.event.matchNumber), READY_GRACE_MS);
   });
 
   socket.on("battle:start", (_, cb) => {
@@ -2745,6 +2791,8 @@ module.exports = {
   createFallbackPortrait,
   publicRooms,
   battleArenaPayload,
+  buildBattleBatches,
+  areMatchPlayersReady,
   canVoteToPass,
   normalizeSessionToken,
   playerIsIdle,
