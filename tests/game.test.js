@@ -840,3 +840,61 @@ test('V13 cada confronto termina de forma independente, mas a rodada só avança
   assert.equal(room.battle.liveStandingsMatchNumber, 2);
   clearTimeout(room.battleTimer);
 });
+
+
+test('V15 encerra o leilão assim que todas as equipes têm cinco personagens', () => {
+  const makePlayer = id => ({
+    id, name: id.toUpperCase(), isBot: false, online: true,
+    team: [1, 2, 3, 4, 5].map(n => ({
+      id: `${id}-${n}`,
+      name: `${id.toUpperCase()} ${n}`,
+      form: 'Forma base',
+      stats: game.makeStats(`${id}-${n}`, `${id}-${n}`, '', '', '1000')
+    })),
+    credits: 0, captainId: null, strategy: null,
+    lastActivityAt: Date.now(), lastHeartbeatAt: Date.now(), marketReady: false
+  });
+  const players = new Map([['a', makePlayer('a')], ['b', makePlayer('b')]]);
+  const room = {
+    code: 'FULL01', mode: 'all', isPublic: false, hostId: 'a',
+    phase: 'intermission', players, marketProposals: [],
+    marketTimer: null, timer: null, botTimer: null, prepTimer: null,
+    auction: null, auctionIndex: 10,
+    auctionOrder: Array.from({ length: 24 }, (_, n) => ({ id: `character-${n}`, name: `Personagem ${n}` })),
+    auctionReserve: [], auctionDiscarded: [], log: [], chat: [], result: null
+  };
+
+  try {
+    game.startNextAuction(room);
+    assert.equal(room.phase, 'market', 'o mercado deve abrir sem iniciar outro leilão');
+    assert.equal(room.auction, null);
+    assert.equal(room.auctionIndex, 10);
+    assert.equal(room.auctionOrder.length, 10, 'as opções não apresentadas são removidas da fila');
+    assert.ok(room.log.some(message => message.includes('Todos os esquadrões estão completos')));
+    assert.ok(room.marketEndsAt > Date.now());
+  } finally {
+    clearTimeout(room.marketTimer);
+    clearTimeout(room.timer);
+  }
+});
+
+test('V15 mantém o sorteio final quando ainda existe equipe incompleta', () => {
+  const player = id => ({
+    id, name: id, isBot: false, online: true,
+    team: Array.from({ length: id === 'a' ? 5 : 4 }, (_, n) => ({ id: `${id}-${n}` })),
+    credits: 0, marketReady: false
+  });
+  const players = new Map([['a', player('a')], ['b', player('b')]]);
+  const room = {
+    code: 'OPEN01', mode: 'all', isPublic: false, hostId: 'a',
+    phase: 'intermission', players, marketProposals: [],
+    marketTimer: null, timer: null, botTimer: null, prepTimer: null,
+    auction: null, auctionIndex: 0,
+    auctionOrder: [{ id: 'next', name: 'Próximo personagem' }],
+    auctionReserve: [], auctionDiscarded: [], log: [], chat: [], result: null
+  };
+  game.startNextAuction(room);
+  assert.equal(room.phase, 'auction', 'o leilão deve continuar enquanto faltar vaga');
+  assert.equal(room.auction.character.id, 'next');
+  clearTimeout(room.timer);
+});
