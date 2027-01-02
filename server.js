@@ -1238,6 +1238,17 @@ function finishMarket(room, reason = "todos prontos") {
 function startNextAuction(room) {
   if (room.timer) clearTimeout(room.timer);
   room.timer = null;
+
+  // A fila é um limite máximo de opções, não uma obrigação de leiloar tudo.
+  // Assim que todas as equipes tiverem cinco personagens, o mercado começa.
+  if (allTeamsComplete(room)) {
+    const notPresented = Math.max(0, room.auctionOrder.length - room.auctionIndex);
+    room.auctionOrder = room.auctionOrder.slice(0, room.auctionIndex);
+    log(room, `Todos os esquadrões estão completos. Leilão encerrado; ${notPresented} personagem(ns) restantes não precisaram ser apresentados.`);
+    startMarket(room);
+    return;
+  }
+
   if (room.auctionIndex >= room.auctionOrder.length) {
     if (!completeTeamsRandomly(room)) {
       room.phase = "auction";
@@ -2821,6 +2832,7 @@ module.exports = {
   MATCH_INTRO_MS,
   HOST_HANDOFF_DELAY_MS,
   buildAuctionQueue,
+  startNextAuction,
   auctionPoolSizeFor,
   AUCTION_POOL_SIZE_DUEL,
   AUCTION_POOL_SIZE_LEAGUE,
