@@ -9,7 +9,7 @@ let timerInterval = null;
 let activeArena = null;
 let arenaTimer = null;
 let selectedTeamIndex = null;
-let battleSpeed = 1;
+let battleSpeed = 2;
 let lastActivitySentAt = 0;
 
 const $ = id => document.getElementById(id);
@@ -362,6 +362,9 @@ function leaveRoomToMenu() {
 $("backToMenuBtn").addEventListener("click", leaveRoomToMenu);
 $("returnMenuBtn").addEventListener("click", leaveRoomToMenu);
 
+document.querySelectorAll("[data-battle-speed]").forEach(button => {
+  button.classList.toggle("selected", Number(button.dataset.battleSpeed) === battleSpeed);
+});
 socket.on("battle:arena:start", data => startArenaAnimation(data));
 socket.on("battle:arena:end", event => finishArenaAnimation(event));
 

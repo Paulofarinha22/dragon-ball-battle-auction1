@@ -774,3 +774,64 @@ test('mercado abre com cinco minutos e termina automaticamente quando todos est�
     clearTimeout(room.battle?.readyGraceTimer);
   }
 });
+
+
+test('V13 agrupa os confrontos da mesma rodada para execução simultânea', () => {
+  const events = [
+    { matchNumber: 1, stage: 'liga', roundNumber: 1 },
+    { matchNumber: 2, stage: 'liga', roundNumber: 1 },
+    { matchNumber: 3, stage: 'liga', roundNumber: 2 },
+    { matchNumber: 4, stage: 'final', roundNumber: 3 }
+  ];
+  const batches = game.buildBattleBatches(events);
+  assert.deepEqual(batches.map(batch => batch.events.map(event => event.matchNumber)), [[1, 2], [3], [4]]);
+});
+
+test('V13 só considera pronta a dupla do confronto correspondente', () => {
+  const match = { event: { left: { id: 'a' }, right: { id: 'b' } }, finished: false, readyPlayers: new Set(['a']) };
+  const room = { phase: 'battle', players: new Map([
+    ['a', { id: 'a', isBot: false, online: true }], ['b', { id: 'b', isBot: false, online: true }],
+    ['c', { id: 'c', isBot: false, online: true }], ['d', { id: 'd', isBot: false, online: true }]
+  ]) };
+  assert.equal(game.areMatchPlayersReady(room, match), false);
+  match.readyPlayers.add('b');
+  assert.equal(game.areMatchPlayersReady(room, match), true);
+  assert.equal(game.areMatchPlayersReady(room, { ...match, readyPlayers: new Set(['c', 'd']) }), false);
+});
+
+test('V13 mantém a velocidade padrão do combate em 2x', () => {
+  const client = fs.readFileSync(path.join(__dirname, '..', 'public', 'client.js'), 'utf8');
+  assert.match(client, /let battleSpeed = 2;/);
+});
+
+
+test('V13 cada confronto termina de forma independente, mas a rodada só avança quando todos terminam', () => {
+  const makeEvent = (matchNumber, left, right) => ({
+    matchNumber, stage: 'liga', roundNumber: 1, totalRounds: 3,
+    left: { id: left, name: left }, right: { id: right, name: right },
+    winnerId: left, finalTeamA: [], finalTeamB: [], score: '5 × 2',
+    text: `${left} venceu ${right}`, standingsAfter: [{ id: left }, { id: right }]
+  });
+  const first = makeEvent(1, 'a', 'b');
+  const second = makeEvent(2, 'c', 'd');
+  const makeMatch = event => ({ event, finished: false, readyPlayers: new Set(), watchdog: null, readyGraceTimer: null });
+  const room = {
+    code: 'PARALELO', mode: 'all', isPublic: false, phase: 'battle', log: [], chat: [],
+    auctionIndex: 0, auctionOrder: [], marketProposals: [],
+    players: new Map(['a', 'b', 'c', 'd'].map(id => [id, { id, name: id, isBot: true, online: true, team: [], credits: 0 }])),
+    battle: {
+      events: [first, second], results: [], format: 'liga', index: 2, completed: 0,
+      activeMatches: new Map([[1, makeMatch(first)], [2, makeMatch(second)]]),
+      batchMatchNumbers: [1, 2], batchCompleted: 0, liveStandings: [], liveStandingsMatchNumber: 0
+    }
+  };
+  assert.equal(game.finishBattleMatch(room, 1), true);
+  assert.equal(room.battle.activeMatches.size, 2, 'o outro combate continua em andamento');
+  assert.equal(room.battle.completed, 1);
+  assert.equal(room.battleTimer, undefined, 'a próxima rodada ainda não foi agendada');
+  assert.equal(game.finishBattleMatch(room, 2), true);
+  assert.equal(room.battle.activeMatches.size, 0);
+  assert.equal(room.battle.completed, 2);
+  assert.equal(room.battle.liveStandingsMatchNumber, 2);
+  clearTimeout(room.battleTimer);
+});
