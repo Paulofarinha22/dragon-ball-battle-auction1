@@ -3,7 +3,6 @@ const SESSION_TOKEN_KEY = "battleAuctionSessionToken";
 const ROOM_CODE_KEY = "battleAuctionRoomCode";
 let sessionToken = getOrCreateSessionToken();
 let myId = null;
-let strategyDeadline = 0;
 let currentRoom = null;
 let isHost = false;
 let timerInterval = null;
@@ -290,11 +289,6 @@ $("passBtn").addEventListener("click", () => {
   });
 });
 
-$("battleBtn").addEventListener("click", () => {
-  socket.emit("battle:start", {}, response => {
-    if (!response?.ok) showError(response?.error, "entryError");
-  });
-});
 $("strategyOptions").addEventListener("click", event => {
   const button = event.target.closest("[data-strategy]");
   if (!button || button.disabled) return;
