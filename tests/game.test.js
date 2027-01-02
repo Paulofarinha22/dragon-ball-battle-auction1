@@ -626,15 +626,20 @@ test('animação de vitória mostra o resultado antes do próximo confronto', ()
 });
 
 
-test('V12 usa o catálogo unificado e limita o leilão a cinco personagens por jogador', () => {
+test('V14 mantém um catálogo fixo de 24 personagens no 1×1 e 52 na liga', () => {
   const catalog = game.charactersForMode('all');
-  assert.ok(catalog.length >= 50);
+  assert.ok(catalog.length >= game.AUCTION_POOL_SIZE_LEAGUE);
   assert.equal(Object.keys(game.ROOM_MODES).length, 1);
-  for (const playerCount of [2, 3, 6, 10]) {
+  assert.equal(game.auctionPoolSizeFor(2), 24);
+  assert.equal(game.auctionPoolSizeFor(3), 52);
+  assert.equal(game.auctionPoolSizeFor(10), 52);
+  for (const [playerCount, expectedPool] of [[2, 24], [3, 52], [6, 52], [10, 52]]) {
     const queue = game.buildAuctionQueue(catalog, playerCount);
-    assert.equal(queue.length, playerCount * 5);
-    assert.equal(new Set(queue.map(character => character.id)).size, playerCount * 5);
+    assert.equal(queue.length, expectedPool);
+    assert.equal(new Set(queue.map(character => character.id)).size, expectedPool);
   }
+  assert.throws(() => game.buildAuctionQueue(catalog.slice(0, 23), 2), /precisa de 24 personagens/);
+  assert.throws(() => game.buildAuctionQueue(catalog.slice(0, 51), 3), /precisa de 52 personagens/);
   assert.equal(game.MARKET_DURATION_MS, 300000);
   assert.equal(game.MATCH_INTRO_MS, 2400);
 });

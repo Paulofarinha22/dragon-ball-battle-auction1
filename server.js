@@ -14,6 +14,8 @@ app.use(express.static(path.join(__dirname, "public")));
 const PORT = process.env.PORT || 3000;
 const STARTING_CREDITS = 100;
 const TEAM_SIZE = 5;
+const AUCTION_POOL_SIZE_DUEL = 24;
+const AUCTION_POOL_SIZE_LEAGUE = 52;
 const AUCTION_SECONDS = 10;
 const PREPARATION_SECONDS = 60;
 const SUDDEN_DEATH_SECONDS = 3;
@@ -1047,12 +1049,17 @@ function extendAuctionQueue(room) {
   return false;
 }
 
+function auctionPoolSizeFor(playerCount) {
+  const count = Math.max(0, Math.floor(Number(playerCount) || 0));
+  return count > 2 ? AUCTION_POOL_SIZE_LEAGUE : AUCTION_POOL_SIZE_DUEL;
+}
+
 function buildAuctionQueue(characters, playerCount) {
-  const requiredCharacters = Math.max(0, Number(playerCount) || 0) * TEAM_SIZE;
-  if (!Array.isArray(characters) || characters.length < requiredCharacters) {
-    throw new Error(`Catálogo insuficiente: são necessários ${requiredCharacters} personagens para ${playerCount} participantes.`);
+  const poolSize = auctionPoolSizeFor(playerCount);
+  if (!Array.isArray(characters) || characters.length < poolSize) {
+    throw new Error(`Catálogo insuficiente: o formato precisa de ${poolSize} personagens, mas há apenas ${Array.isArray(characters) ? characters.length : 0} disponíveis.`);
   }
-  return shuffle(characters).slice(0, requiredCharacters);
+  return shuffle(characters).slice(0, poolSize);
 }
 
 function completeTeamsRandomly(room) {
@@ -2367,9 +2374,9 @@ io.on("connection", socket => {
     const disconnectedPlayer = [...room.players.values()].find(player => !player.isBot && !player.online);
     if (disconnectedPlayer) return cb?.({ ok: false, error: `Aguardando ${disconnectedPlayer.name} reconectar ou ser removido pelo anfitrião.` });
     const modeCatalog = charactersForMode("all");
-    const requiredCharacters = room.players.size * TEAM_SIZE;
-    if (modeCatalog.length < requiredCharacters) {
-      return cb?.({ ok: false, error: `O catálogo combinado tem ${modeCatalog.length} personagens, mas são necessários pelo menos ${requiredCharacters} para completar as equipes.` });
+    const auctionPoolSize = auctionPoolSizeFor(room.players.size);
+    if (modeCatalog.length < auctionPoolSize) {
+      return cb?.({ ok: false, error: `O catálogo combinado tem ${modeCatalog.length} personagens, mas este formato precisa de ${auctionPoolSize}.` });
     }
     try {
       room.auctionOrder = buildAuctionQueue(modeCatalog, room.players.size);
@@ -2382,7 +2389,7 @@ io.on("connection", socket => {
     room.marketProposals = [];
     room.marketEndsAt = null;
     for (const participant of room.players.values()) participant.marketReady = false;
-    log(room, `Leilão do Universo Dragon Ball iniciado: ${requiredCharacters} personagens para ${room.players.size} participantes (5 por equipe). O catálogo tem ${modeCatalog.length} opções.`);
+    log(room, `Leilão do Universo Dragon Ball iniciado: ${auctionPoolSize} personagens disponíveis para ${room.players.size} participantes (5 por equipe). O catálogo completo tem ${modeCatalog.length} opções.`);
     startNextAuction(room);
     cb?.({ ok: true });
   });
@@ -2814,6 +2821,9 @@ module.exports = {
   MATCH_INTRO_MS,
   HOST_HANDOFF_DELAY_MS,
   buildAuctionQueue,
+  auctionPoolSizeFor,
+  AUCTION_POOL_SIZE_DUEL,
+  AUCTION_POOL_SIZE_LEAGUE,
   completeTeamsRandomly,
   startMarket,
   allMarketPlayersReady,

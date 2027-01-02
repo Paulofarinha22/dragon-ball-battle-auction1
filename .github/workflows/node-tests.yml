@@ -7,6 +7,7 @@ on:
       - v11.1-quality-pass
       - v12-universe-market
       - v13-simultaneous-rounds
+      - v14-fixed-auction-pools
   pull_request:
     branches:
       - main
